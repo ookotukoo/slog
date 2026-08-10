@@ -1,0 +1,746 @@
+from contextlib import asynccontextmanager
+from typing import List
+import jwt
+import fastapi
+from fastapi import FastAPI
+from fastapi.params import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import datetime, timedelta, date
+from jwt.exceptions import InvalidTokenError
+
+from fastapi import HTTPException, status
+from pydantic import BaseModel
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+
+from .database import get_db, async_engine, Base
+from . import schemas, models, crud
+from .config import settings
+
+from . import secure
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Код ПРИ СТАРТЕ приложения
+    print("🚀 Запуск приложения...")
+
+    # Создаем таблицы асинхронно
+    async with async_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    print("✅ Таблицы созданы/проверены")
+
+    yield
+
+    # Код ПРИ ОСТАНОВКЕ приложения
+    print("🛑 Остановка приложения...")
+    await async_engine.dispose()
+    print("👋 Ресурсы освобождены")
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="signin")
+
+app = fastapi.FastAPI(
+    title="SLog API",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+
+#=======================================================================================================================
+#                                                  Аутентификация
+#=======================================================================================================================
+
+async def get_current_user(
+        token: str = Depends(oauth2_scheme),
+        db: AsyncSession = Depends(get_db)) -> schemas.UserCredentialsSchema | Exception:
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        login = payload.get("sub")
+        if login is None:
+            raise credentials_exception
+        token_data = schemas.TokenData(login=login)
+
+    except InvalidTokenError:
+        raise credentials_exception
+
+    user = await crud.get_user(db, login=token_data.login)
+    if user is None:
+        raise credentials_exception
+    return user
+
+
+@app.post("/signup/user_credentials/", tags=["Sign Up"], summary="Регистрация пользователя")
+async def app_sign_up(
+        user_credentials: schemas.UserCredentialsInSchema,
+        db: AsyncSession = Depends(get_db)) -> schemas.UserCredentialsOutSchema:
+    """
+    Регистрация пользователя
+
+    Тело запроса:
+    - **login**: электронная почта.
+    - **password**: пароль.
+    - **role**: роль (по умолчанию, можно только сменить).
+
+    Возвращает:
+    - **login**: электронная почта.
+    - **role**: роль (по умолчанию, можно только сменить).
+    """
+    # Добавление данных в БД
+    result = await crud.sign_up(user_credentials=user_credentials, db=db)
+    return schemas.UserCredentialsOutSchema.model_validate(result.to_dict())
+
+
+@app.post("/signup/profile/", tags=["Sign Up"], summary="Создание пользователя")
+async def app_create_user(
+        user: schemas.UsersInSchema,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)) -> schemas.UsersSchema:
+    """
+    Добавление пользователя
+
+    Тело запроса:
+    - **name**: имя пользователя;
+    - **last_name**: фамилия пользователя;
+    - **weight**: вес;
+    - **height**: рост;
+    - **age**: дата рождения;
+    - **gender**: пол;
+
+    Возвращает:
+    - **id**: уникальный идентификатор пользователя из базы данных;
+    - **name**: имя пользователя;
+    - **last_name**: фамилия пользователя;
+    - **weight**: вес;
+    - **height**: рост;
+    - **age**: дата рождения;
+    - **gender**: пол;
+    """
+    # Формирование объекта с данными пользователя для регистрации
+    user_data = schemas.UsersSchema(id=current_credentials_user.id, **user.model_dump())
+
+    result = await crud.add_user(user=user_data, db=db)
+    return schemas.UsersSchema.model_validate(result.to_dict())
+
+
+@app.post("/signin/", tags=["Sign In"], summary="Авторизация пользователя")
+async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)) -> schemas.Token:
+    """
+    Авторизация пользователя
+
+    Тело запроса:
+    - **username**: эл. почта.
+    - **password**: пароль пользователя.
+
+    Возвращает:
+    - **access_token**: электронная почта.
+    - **token_type**: тип токена.
+    """
+    user = await crud.authenticate_user(db, form_data.username, form_data.password)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Устанавливаем срок действия токена
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+
+    # Создание токена
+    access_token = secure.create_access_token(
+        data={"sub": user.login}, expires_delta=access_token_expires
+    )
+
+    return schemas.Token(access_token=access_token, token_type="bearer")
+
+
+#=======================================================================================================================
+#                                Ручки для добавления и удаления типа упражнения
+#=======================================================================================================================
+
+@app.post("/typeofexercise/add/", tags=["Type of exercise"], summary="Создание нового типа упражнений")
+async def app_post_type_of_exercise(typeofexercise: schemas.TypeOfExercisesInSchema,
+                                    db: AsyncSession = Depends(get_db),
+                                    current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)) -> schemas.TypeOfExercisesOutSchema:
+    """
+    Метод для создания нового типа упражнений.
+    Только для пользователей с ролью "admin".
+
+    Тело запроса:
+    - **name**: наименование типа упражнения.
+
+    Возвращает:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование типа упражнения, которое было передано во входном параметре.
+    """
+    result = await crud.create_type_of_exercise(current_user=current_credentials_user, typeofexercise=typeofexercise, db=db)
+    return schemas.TypeOfExercisesOutSchema.model_validate(result.to_dict())
+
+@app.get("/typeofexercise/{id}/", tags=["Type of exercise"], summary="Получение типа упражнений по ID")
+async def app_get_type_of_exercise(id: int,
+                                   db: AsyncSession = Depends(get_db),
+                                   current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)) -> schemas.TypeOfExercisesOutSchema:
+    """
+    Метод для получения типа упражнений по id.
+    Только для пользователей с ролью "admin".
+
+    Path параметры:
+    - **id**: уникальный идентификатор типа упражнений.
+
+    Возвращает:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование типа упражнения, которое было передано в path параметре.
+    """
+    result = await crud.get_type_of_exercise(current_user=current_credentials_user, typeofexercise_id=id, db=db)
+    return schemas.TypeOfExercisesOutSchema.model_validate(result.to_dict())
+
+@app.get("/typeofexercise/all/", tags=["Type of exercise"], summary="Получение всех типов упражнений")
+async def app_get_all_type_of_exercises(db: AsyncSession = Depends(get_db),
+                                        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)) -> List[schemas.TypeOfExercisesOutSchema]:
+    """
+    Метод для получения всех типов упражнений.
+    Только для пользователей с ролью "admin".
+
+    Возвращает:
+    Список из:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование типа упражнения.
+    """
+    result = await crud.get_all_type_of_exercises(current_user=current_credentials_user, db=db)
+    return [schemas.TypeOfExercisesOutSchema.model_validate(i.to_dict()) for i in result]
+
+@app.delete("/typeofexercise/{id}/", tags=["Type of exercise"], summary="Удаление типа упражнений по ID")
+async def app_delete_type_of_exercise(id: int,
+                                      db: AsyncSession = Depends(get_db),
+                                      current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                          get_current_user)) -> schemas.TypeOfExercisesOutSchema:
+    """
+    Метод для удаления типа упражнений по id.
+    Только для пользователей с ролью "admin".
+
+    Path параметры:
+    - **id**: уникальный идентификатор типа упражнений.
+
+    Возвращает:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование типа упражнения, которое было передано в path параметре.
+    """
+    result = await crud.delete_type_of_exercise(current_user=current_credentials_user, typeofexercise_id=id, db=db)
+    return schemas.TypeOfExercisesOutSchema.model_validate(result.to_dict())
+
+#=======================================================================================================================
+#                                Ручки для добавления и удаления группы мышц
+#=======================================================================================================================
+
+@app.post("/musclegroup/add/", tags=["Muscle group"], summary="Создание новой группы мышц")
+async def app_post_muscle_group(muscle_group: schemas.MuscleGroupInSchema,
+                                db: AsyncSession = Depends(get_db),
+                                current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                    get_current_user)) -> schemas.MuscleGroupOutSchema:
+    """
+    Метод для создания новой группы мышц.
+    Только для пользователей с ролью "admin".
+
+    Тело запроса:
+    - **name**: наименование группы мышц.
+
+    Возвращает:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование группы мышц, которое было передано во входном параметре.
+    """
+    result = await crud.create_muscle_group(current_user=current_credentials_user, muscle_group=muscle_group, db=db)
+    return schemas.MuscleGroupOutSchema.model_validate(result.to_dict())
+
+@app.get("/musclegroup/{id}/", tags=["Muscle group"], summary="Получение группы мышц по ID")
+async def app_get_muscle_group(id: int,
+                               db: AsyncSession = Depends(get_db),
+                               current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                   get_current_user)) -> schemas.MuscleGroupOutSchema:
+    """
+    Метод для получения группы мышц по id.
+    Только для пользователей с ролью "admin".
+
+    Path параметры:
+    - **id**: уникальный идентификатор группы мышц.
+
+    Возвращает:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование группы мышц, которое было передано в path параметре.
+    """
+    result = await crud.get_muscle_group(current_user=current_credentials_user, muscle_group_id=id, db=db)
+    return schemas.MuscleGroupOutSchema.model_validate(result.to_dict())
+
+@app.get("/musclegroup/all/", tags=["Muscle group"], summary="Получение всех мышечных групп")
+async def app_get_all_muscle_group(db: AsyncSession = Depends(get_db),
+                                   current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                       get_current_user)) -> List[schemas.MuscleGroupOutSchema]:
+    """
+    Метод для получения всех мышечных групп.
+    Только для пользователей с ролью "admin".
+
+    Возвращает:
+    Список из:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование группы мышц.
+    """
+
+    result = await crud.get_all_muscle_group(current_user=current_credentials_user, db=db)
+    return [schemas.MuscleGroupOutSchema.model_validate(i.to_dict()) for i in result]
+
+@app.delete("/musclegroup/{id}/", tags=["Muscle group"], summary="Удаление группы мышц по ID")
+async def app_delete_muscle_group(id: int,
+                                  db: AsyncSession = Depends(get_db),
+                                  current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                      get_current_user)) -> schemas.MuscleGroupOutSchema:
+    """
+    Метод для удаления группы мышц по id.
+    Только для пользователей с ролью "admin".
+
+    Path параметры:
+    - **id**: уникальный идентификатор группы мышц.
+
+    Возвращает:
+    - **id**: уникальный идентификатор из базы данных;
+    - **name**: наименование группы мышц, которое было передано в path параметре.
+    """
+    result = await crud.delete_muscle_group(current_user=current_credentials_user, muscle_group_id=id, db=db)
+    return schemas.MuscleGroupOutSchema.model_validate(result.to_dict())
+
+
+#=======================================================================================================================
+#                                             Ручки пользователя
+#=======================================================================================================================
+
+
+@app.get("/user/", tags=["User"], summary="Получение данных пользователя")
+async def app_get_user_data(db: AsyncSession = Depends(get_db),
+                            current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                get_current_user)) -> schemas.UsersSchema:
+    """
+    Метод для получения данных пользователя.
+
+    Возвращает:
+    - **id**: уникальный идентификатор пользователя из базы данных;
+    - **name**: имя пользователя;
+    - **last_name**: фамилия пользователя;
+    - **weight**: вес;
+    - **height**: рост;
+    - **age**: дата рождения;
+    - **gender**: пол;
+    """
+    result = await crud.get_user_data(user_id=current_credentials_user.id, db=db)
+    return schemas.UsersSchema.model_validate(result.to_dict())
+
+@app.get("/user/trainingtemplates/", tags=["User"], summary="Получение всех шаблонов тренировок у пользователя")
+async def app_get_all_user_training_template(db: AsyncSession = Depends(get_db),
+                                            current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                                get_current_user)) -> list[schemas.TrainingTemplateAllNameSchema]:
+    """
+    Метод для получения всех шаблонов тренировки по уникальному идентификатору пользователя.
+
+    Возвращает список из:
+    - **id**: уникальный идентификатор шаблона;
+    - **name**: наименование шаблона.
+    """
+    result = await crud.get_all_user_training_templates(user_id=current_credentials_user.id, db=db)
+    return [schemas.TrainingTemplateAllNameSchema.model_validate(i.to_dict()) for i in result]
+
+#=======================================================================================================================
+#                                       Ручки для создания упражнений
+#=======================================================================================================================
+
+
+@app.get("/exercise/all/", tags=["Exercise"], summary="Получение всех упражнений пользователя")
+async def app_get_exercise_all(db: AsyncSession = Depends(get_db),
+                               current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                    get_current_user)) -> List[schemas.ExercisesSchema]:
+    """
+    Метод для получения упражнения пользователя из базы данных.
+
+    Возвращает список из:
+    - **id**: уникальный идентификатор;
+    - **name**: наименование упражнения;
+    - **created_by**: кем создано упражнение;
+    - **type_of_exercise_id**: тип упражнения (ID);
+    - **muscle_group_id**: мышечная группа (ID);
+    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    """
+    result = await crud.get_exercise_all(user_id=current_credentials_user.id, db=db)
+    return [schemas.ExercisesSchema.model_validate(i.to_dict()) for i in result]
+
+
+@app.post("/exercise/add/", tags=["Exercise"], summary="Добавление упражнения")
+async def app_post_exercise(exercise: schemas.ExercisesInSchema,
+                            db: AsyncSession = Depends(get_db),
+                            current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                get_current_user)) -> schemas.ExercisesSchema:
+    """
+    Метод для создания нового упражнения.
+
+    Тело запроса:
+    - **name**: наименование упражнения;
+    - **type_of_exercise_id**: тип упражнения (ID);
+    - **muscle_group_id**: мышечная группа (ID).
+
+    Возвращает:
+    - **id**: уникальный идентификатор;
+    - **name**: наименование упражнения;
+    - **created_by**: кем создано упражнение;
+    - **type_of_exercise_id**: тип упражнения (ID);
+    - **muscle_group_id**: мышечная группа (ID);
+    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    """
+    result = await crud.post_exercises(user_id=current_credentials_user.id, db=db, exercise=exercise)
+    return schemas.ExercisesSchema.model_validate(result.to_dict())
+
+
+@app.get("/exercise/{id}/", tags=["Exercise"], summary="Получение упражнения по ID")
+async def app_get_exercise(id: int,
+                           db: AsyncSession = Depends(get_db),
+                           current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                               get_current_user)) -> schemas.ExercisesSchema:
+    """
+    Метод для получения упражнения из базы данных.
+
+    Path параметры:
+    - **id**: уникальный идентификатор упражнения.
+
+    Возвращает:
+    - **id**: уникальный идентификатор;
+    - **name**: наименование упражнения;
+    - **created_by**: кем создано упражнение;
+    - **type_of_exercise_id**: тип упражнения (ID);
+    - **muscle_group_id**: мышечная группа (ID);
+    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    """
+    result = await crud.get_exercise(user_id=current_credentials_user.id, exercise_id=id, db=db)
+    return schemas.ExercisesSchema.model_validate(result.to_dict())
+
+
+#=======================================================================================================================
+#                                       Ручки с шаблонами тренировок
+#=======================================================================================================================
+
+
+@app.post("/trainingtemplate/add/", tags=["Training Template"], summary="Создание нового шаблона тренировки")
+async def app_post_training_template(training_template: schemas.TrainingTemplateInSchema,
+                                     db: AsyncSession = Depends(get_db),
+                                     current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                         get_current_user)) -> schemas.TrainingTemplateOutSchema:
+    """
+    Метод для создания нового шаблона тренировки.
+
+    Тело запроса:
+    - **name**: наименование шаблона;
+    - **details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+
+    Возвращает:
+    - **id**: уникальный идентификатор шаблона;
+    - **name**: наименование шаблона;
+    - **user_id**: уникальный идентификатор владельца шаблона тренировки;
+    - **details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    """
+    result = await crud.post_training_template(db=db, user_id=current_credentials_user.id, training_template=training_template)
+    return schemas.TrainingTemplateOutSchema.model_validate(result.to_dict())
+
+@app.get("/trainingtemplate/all/", tags=["Training Template"], summary="Получение шаблона тренировки")
+async def app_get_training_template_all(db: AsyncSession = Depends(get_db),
+                                        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+                                            get_current_user)) -> List[schemas.TrainingTemplateOutSchema]:
+    """
+    Метод для получения всех шаблонов тренировки пользователя.
+
+    Возвращает:
+    - **id**: уникальный идентификатор шаблона;
+    - **name**: наименование шаблона;
+    - **user_id**: уникальный идентификатор владельца шаблона тренировки;
+    - **details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    """
+    result = await crud.get_training_template_all(user_id=current_credentials_user.id, db=db)
+    return [schemas.TrainingTemplateOutSchema.model_validate(i.to_dict()) for i in result]
+
+@app.put("/trainingtemplate/{id}/", tags=["Training Template"], summary="Изменение шаблона тренировки")
+async def app_patch_training_template(
+        id: int,
+        training_template: schemas.TrainingTemplateInSchema,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+            get_current_user)) -> schemas.TrainingTemplateOutSchema:
+    """
+    Метод для изменения шаблона тренировки по id.
+
+    Path параметры:
+    - **id**: уникальный идентификатор шаблона тренировки.
+
+    Тело запроса:
+    - **name**: наименование шаблона;
+    - **details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+
+    Возвращает:
+    - **id**: уникальный идентификатор шаблона;
+    - **name**: наименование шаблона;
+    - **user_id**: уникальный идентификатор владельца шаблона тренировки;
+    - **details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    """
+    result = await crud.put_training_template(training_template_id=id, training_template=training_template, db=db)
+    return schemas.TrainingTemplateOutSchema.model_validate(result.to_dict())
+
+@app.delete("/trainingtemplate/{id}/", tags=["Training Template"], summary="Удаление шаблона тренировки")
+async def app_delete_training_template(
+        id: int,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+            get_current_user)) -> schemas.TrainingTemplateOutSchema:
+    """
+    Метод для удаления шаблона тренировки по id
+
+    Path параметры:
+    - **id**: уникальный идентификатор шаблона тренировки.
+
+    Возвращает:
+    - **id**: уникальный идентификатор шаблона;
+    - **name**: наименование шаблона;
+    - **user_id**: уникальный идентификатор владельца шаблона тренировки;
+    - **details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    """
+    result = await crud.delete_training_template(user_id=current_credentials_user.id, training_template_id=id, db=db)
+    return schemas.TrainingTemplateOutSchema.model_validate(result.to_dict())
+
+
+#=======================================================================================================================
+#                                  Ручки с тренировками пользователя
+#=======================================================================================================================
+
+
+@app.post("/calendar/{date}/", tags=["Calendar"], summary="Создание тренировки в конкретный день")
+async def app_post_calendar_date(
+        training_data: schemas.CalendarInSchema,
+        date: date,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+            get_current_user)) -> schemas.CalendarOutSchema:
+    """
+    Метод для создания тренировки в календаре
+
+    Path параметры:
+    - **data**: дата тренировки из календаря.
+
+    Тело запроса:
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнение;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+
+    Возвращает:
+    - **id**: уникальный идентификатор записи в календаре;
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнения;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+    """
+    result = await crud.post_create_training(date=date, user_id=current_credentials_user.id, db=db, training_data=training_data)
+    return schemas.CalendarOutSchema.model_validate(result.to_dict())
+
+@app.get("/calendar/{date}/", tags=["Calendar"], summary="Получение всех тренировок в конкретный день")
+async def app_get_calendar_date(
+        date: date,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+            get_current_user)) -> list[schemas.CalendarOutSchema]:
+    """
+    Метод для получения всех тренировок в конкретный день
+
+    Path параметры:
+    - **data**: дата тренировки из календаря.
+
+    Возвращает список из:
+    - **id**: уникальный идентификатор записи в календаре;
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнения;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+    """
+    result = await crud.get_training(date=date, user_id=current_credentials_user.id, db=db)
+    return [schemas.CalendarOutSchema.model_validate(i.to_dict()) for i in result]
+
+@app.put("/calendar/{date}/{id}", tags=["Calendar"], summary="Обновление данных тренировки")
+async def app_put_training_template(
+        date: date,
+        id: int,
+        calendar_template: schemas.CalendarOutSchema,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+            get_current_user)) -> schemas.CalendarOutSchema:
+    """
+    Метод для изменения тренировки по id.
+
+    Path параметры:
+    - **date**: дата
+    - **id**: уникальный идентификатор шаблона тренировки.
+
+    Тело запроса:
+    - **id**: уникальный идентификатор записи в календаре;
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнения;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+
+    Возвращает:
+    - **id**: уникальный идентификатор записи в календаре;
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнения;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+    """
+    result = await crud.put_training(date=date, id=id, user_id=current_credentials_user.id, training_data=calendar_template, db=db)
+    return schemas.CalendarOutSchema.model_validate(result.to_dict())
+
+@app.delete("/calendar/{date}/{id}", tags=["Calendar"], summary="Удаление тренировки")
+async def app_delete_training_template(
+        date: date,
+        id: int,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(
+            get_current_user)) -> schemas.CalendarOutSchema:
+    """
+    Метод для удаления тренировки по id.
+
+    Path параметры:
+    - **date**: дата
+    - **id**: уникальный идентификатор шаблона тренировки.
+
+    Тело запроса:
+    - **id**: уникальный идентификатор записи в календаре;
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнения;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+
+    Возвращает:
+    - **id**: уникальный идентификатор записи в календаре;
+    - **date**: дата тренировки;
+    - **user_id**: уникальный идентификатор владельца записи;
+    - **total_weight**: суммарный вес за упражнения;
+    - **max_weight**: максимальный вес в подходе;
+    - **total_reps**: общее количество повторений;
+    - **sets_count**: количество подходов;
+    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
+        - **exercise_id**: уникальный идентификатор упражнения;
+        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
+            - **approach_number**: номер подхода;
+            - **weight**: вес, который использовался в подходе;
+            - **repetitions**: количество повторений в подходе;
+            - **rest**: отдых после подхода.
+    - **comment**: комментарий тренирующегося.
+    """
+    result = await crud.delete_training(date=date, training_id=id, user_id=current_credentials_user.id, db=db)
+    return schemas.CalendarOutSchema.model_validate(result.to_dict())
+
+#=======================================================================================================================
+#                                                  Страницы
+#=======================================================================================================================
+
+#
+# @app.get("/calendar/")
+# async def app_get_calendar():
+#     return {"message": "Main page (calendar)"}
