@@ -71,15 +71,18 @@ class MuscleGroupInSchema(BaseModel):
     name: str = Field(max_length=50)
 
 
-class MuscleGroupOutSchema(BaseModel):
+class MuscleGroupOutSchema(MuscleGroupInSchema):
     id: int
-    name: str
+
+
+class MuscleGroupCoefSchema(MuscleGroupOutSchema):
+    coefficient: float
 
 
 class ExercisesInSchema(BaseModel):
     name: str = Field(max_length=70)
     type_of_exercise_id: int
-    muscle_group_id: int
+    muscle_group_in_exercise: list[MuscleGroupCoefSchema]
 
 
 class ExercisesValidateSchema(ExercisesInSchema):
@@ -91,7 +94,7 @@ class ExercisesSchema(BaseModel):
     name: str
     created_by: int
     type_of_exercise_id: int
-    muscle_group_id: int
+    muscle_group_in_exercise: list[MuscleGroupCoefSchema]
     is_global: bool
 
 

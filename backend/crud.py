@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from datetime import datetime, timedelta, timezone, date
 
 from backend import models, schemas, secure
+from backend.log_config import logging
 from backend.decorators import *
 from backend.config import settings
 import jwt
@@ -462,6 +463,24 @@ async def post_exercises(user_id: int, db: AsyncSession, exercise: schemas.Exerc
     и мышечной группы, к которой относится упражнение
     """
     try:
+        # Проверка на наличие типа упражнения в бд
+        result = await db.execute(select(models.TypeOfExercise).where(models.TypeOfExercise.id == exercise.type_of_exercise_id))
+        result = result.scalar()
+
+        if result is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                detail=f"Указанного типа упражнения нет.")
+
+        # Проверка на наличие группы мышц
+        for musclegroupcoefschema in exercise.muscle_group_in_exercise:
+
+            result = await db.execute(select(models.MuscleGroup).where(models.MuscleGroup.id == musclegroupcoefschema.id))
+            result = result.scalar()
+
+            if result is None:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Указанной группы мышц не существует.")
+
+        # Добавление данных
         exercise = schemas.ExercisesValidateSchema(created_by=user_id, **exercise.model_dump())
         db_exercises = models.Exercises(**exercise.model_dump())
         db.add(db_exercises)
@@ -516,6 +535,16 @@ async def post_training_template(db: AsyncSession, user_id: int, training_templa
     Добавление шаблона тренировки
     """
     try:
+        # Проверка на наличие типа упражнения в бд
+        for exercise in training_template.details:
+            result = await db.execute(
+                select(models.Exercises).where(models.Exercises.id == exercise.exercise_id))
+            result = result.scalar()
+
+        if result is None:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                detail=f"Указанного упражнения не существует.")
+
         db_training_template = models.TrainingTemplate(user_id=user_id, **training_template.model_dump())
         db.add(db_training_template)
         await db.commit()

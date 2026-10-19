@@ -1,5 +1,6 @@
 import datetime
 import enum
+from typing import List
 
 from sqlalchemy import String, func, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB
@@ -92,7 +93,7 @@ class Exercises(Base):
     name: Mapped[str] = mapped_column(String(70))
     created_by: Mapped[int] = mapped_column(ForeignKey("user_credentials.id", ondelete="CASCADE"))
     type_of_exercise_id: Mapped[int] = mapped_column(ForeignKey("type_of_exercise.id", ondelete="CASCADE"))
-    muscle_group_id: Mapped[int] = mapped_column(ForeignKey("muscle_group.id", ondelete="CASCADE"))
+    muscle_group_in_exercise: Mapped[dict] = mapped_column(JSONB)
     is_global: Mapped[bool] = mapped_column(default=False)
 
     def to_dict(self):
@@ -101,7 +102,7 @@ class Exercises(Base):
             "name": self.name,
             "created_by": self.created_by,
             "type_of_exercise_id": self.type_of_exercise_id,
-            "muscle_group_id": self.muscle_group_id,
+            "muscle_group_in_exercise": self.muscle_group_in_exercise,
             "is_global": self.is_global
         }
 
