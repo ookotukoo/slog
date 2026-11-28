@@ -1,8 +1,10 @@
 from fastapi import HTTPException, status, Depends
-from sqlalchemy import select, result_tuple
+from sqlalchemy import select, result_tuple, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from datetime import datetime, timedelta, timezone, date
+
+from sqlalchemy.sql.functions import session_user
 
 from backend import models, schemas, secure
 from backend.log_config import logging
@@ -10,6 +12,8 @@ from backend.decorators import *
 from backend.config import settings
 import jwt
 from jwt.exceptions import InvalidTokenError
+
+from backend.models import E1rmDaily
 
 
 async def get_user(db: AsyncSession, login: str) -> schemas.UserCredentialsSchema | None:
@@ -535,7 +539,7 @@ async def post_training_template(db: AsyncSession, user_id: int, training_templa
     Добавление шаблона тренировки
     """
     try:
-        # Проверка на наличие типа упражнения в бд
+        # Проверка на наличие упражнения в бд
         for exercise in training_template.details:
             result = await db.execute(
                 select(models.Exercises).where(models.Exercises.id == exercise.exercise_id))
@@ -703,27 +707,129 @@ async def delete_training_template(
 #                           Добавление, получение, изменение и удаление тренировок.
 #=======================================================================================================================
 
+
 async def post_create_training(date: date, user_id: int, db: AsyncSession, training_data: schemas.CalendarInSchema) -> models.Calendar | Exception:
     """
     Добавление тренировки
     """
     try:
-        for exercise in training_data.training_details.details:
+        # Переменная для хранения всех ID упражнения из тренировки
+        exercise_in_training = set()
+
+        # Переменная, в которую будут записаны все изменения прогресса.
+        # Нужна только для уведомления, были бы прогрессы в данной тренировке
+        progress_e1rm = []
+
+        # Подучать, как реалимзовать проверку, существует ли упраднения из тренировки в базе (в идеале всего за 1 запрос)
+        # # Проверка на наличие упражнения в бд
+        # for exercise in training_data.training_details:
+        #     result = await db.execute(
+        #         select(models.Exercises).where(models.Exercises.id == exercise.exercise_id))
+        #     result = result.scalar()
+        #
+        # if result is None:
+        #     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        #                         detail=f"Указанного упражнения не существует.")
+
+
+        for exercise in training_data.training_details:
+            exercise_in_training.add(exercise.exercise_id)
+
+            e1rm_exercise = 0
+            exercise.total_weight_exercise = 0
+            exercise.max_weight_exercise = 0
+            exercise.total_reps_exercise = 0
+            exercise.sets_count_exercise = 0
+
+            # Можно будет удалить, если с фронта будут приходить корректные посчитанные данные
             for approach in exercise.sets:
+                exercise.total_weight_exercise += approach.weight * approach.repetitions
+                exercise.total_reps_exercise += approach.repetitions
 
-                training_data.total_weight += approach.weight * approach.repetitions
-                training_data.total_reps += approach.repetitions
+                if exercise.max_weight_exercise < approach.weight:
+                    exercise.max_weight_exercise = approach.weight
+                exercise.sets_count_exercise += 1
 
-                if training_data.max_weight < approach.weight:
-                    training_data.max_weight = approach.weight
-                training_data.sets_count += 1
+                if approach.repetitions <= 12:
+                    if e1rm_exercise < approach.weight*(1+approach.repetitions/30):
+                        e1rm_exercise = approach.weight*(1+approach.repetitions/30)
 
+            training_data.total_weight += exercise.total_weight_exercise
+            training_data.total_reps += exercise.total_reps_exercise
+            if training_data.max_weight < exercise.max_weight_exercise:
+                training_data.max_weight = exercise.max_weight_exercise
+            training_data.sets_count += exercise.sets_count_exercise
 
-        db_training = models.Calendar(date=date, user_id=user_id, **training_data.model_dump())
+            # Проверяем, есть ли на эту дату уже записанные e1rm в таблице в бд, если да,
+            # то нужно менять эти данные, если нет, то просто добавим
+            # Очень плохо в цикле обращаться к БД. Подумать, как обыграть всего за один запрос для всех упражнений
+            db_current_e1rm = await db.execute(select(models.E1rmDaily).where(
+                (models.E1rmDaily.date == date) & (models.E1rmDaily.user_id == user_id) & (
+                        models.E1rmDaily.exercise_id == exercise.exercise_id)))
+            current_e1rm = db_current_e1rm.scalars().first()
+
+            # Если ещё нет с таким упражнением строчки - создаем новую, если есть, то просто меняем e1rm.
+            if not current_e1rm:
+                db_e1rm = models.E1rmDaily(
+                    user_id=user_id,
+                    date=date,
+                    exercise_id=exercise.exercise_id,
+                    e1rm_daily=round(e1rm_exercise, 2)
+                )
+                db.add(db_e1rm)
+            else:
+                if current_e1rm.e1rm_daily < e1rm_exercise:
+                    current_e1rm.e1rm_daily = round(e1rm_exercise, 2)
+
+        # Получаем список всех максимумов по всем упражнениям из тренировки
+        db_max_exercises_e1rm = await db.execute(
+            select(models.E1rmDaily.exercise_id, func.max(models.E1rmDaily.e1rm_daily).label("max_e1rm_daily"))
+            .where(
+                (models.E1rmDaily.exercise_id.in_(exercise_in_training)) &
+                (models.E1rmDaily.user_id == user_id) &
+                (models.E1rmDaily.date != date))
+            .group_by(models.E1rmDaily.exercise_id))
+        db_max_exercises_e1rm = db_max_exercises_e1rm.mappings().all()
+
+        # Создание отдельного словаря, где ключ - exercise_id, а e1rm_max = значение
+        max_exercises_e1rm = {}
+        for i in db_max_exercises_e1rm:
+            max_exercises_e1rm[i["exercise_id"]] = i["max_e1rm_daily"]
+
+        # Получаем список всех упражнений из тренировки за указанную дату
+        print(f"{exercise_in_training=}")
+        print(f"{user_id=}")
+        print(f"{date=}")
+        db_date_exercises_e1rm = await db.execute(select(models.E1rmDaily)
+        .where(
+            (models.E1rmDaily.exercise_id.in_(exercise_in_training)) &
+            (models.E1rmDaily.user_id == user_id) &
+            (models.E1rmDaily.date == date)))
+        db_date_exercises_e1rm = db_date_exercises_e1rm.scalars().all()
+
+        # На user_id, date и exercise_id - вместе они все уникальны, поэтому на 1 date и 1 user_id будет уникальный список exercise_id
+        for exercise in db_date_exercises_e1rm:
+            if exercise.e1rm_daily > max_exercises_e1rm[exercise.exercise_id]:
+                progress_e1rm.append({
+                    "id": exercise.id,
+                    "user_id": exercise.user_id,
+                    "date": exercise.date,
+                    "exercise_id": exercise.exercise_id,
+                    "e1rm_daily": round(exercise.e1rm_daily - max_exercises_e1rm[exercise.exercise_id], 2)
+                })
+
+        db_training = models.Calendar(
+            date=date,
+            user_id=user_id,
+            session_load=training_data.sRPE*(training_data.time//60),
+            **training_data.model_dump()
+        )
         db.add(db_training)
         await db.commit()
         await db.refresh(db_training)
-        return db_training
+        result = db_training.to_dict()
+        result["progress"] = progress_e1rm
+        return result
 
     except SQLAlchemyError as e:
         await db.rollback()
@@ -767,41 +873,131 @@ async def put_training(date: date,
                        id: int,
                        user_id: int,
                        training_data: schemas.CalendarInSchema,
-                       db: AsyncSession) -> models.Calendar | Exception:
+                       db: AsyncSession) -> schemas.CalendarOutWithProgressSchema | Exception:
     """
-    Добавление тренировки
+    Изменение тренировки в конкретный день
     """
     try:
-        print(f"{training_data=}")
+        # Переменная для хранения всех ID упражнения из тренировки
+        exercise_in_training = set()
 
+        # Переменная, в которую будут записаны все изменения прогресса.
+        # Нужна только для уведомления, были бы прогрессы в данной тренировке
+        progress_e1rm = []
+
+        # Это нужно делать после всей работы с данными пользователя, т.к. может быть такие, что что-то введено
+        # некорректно и требуется правка. Если нужна правка, то зачем вообще запрашивать данныеиз БД
         current_calendar_training = await db.execute(select(models.Calendar).where(
             (models.Calendar.date == date) & (models.Calendar.id == id) & (models.Calendar.user_id == user_id)))
         current_calendar_training = current_calendar_training.scalars().first()
 
-        print(f"1{current_calendar_training.to_dict()}")
 
-        current_calendar_training = training_data.model_dump(exclude_unset=True)
+        # Переделать вообще всю работу с convert_training_template. Нет необходимости использовать model_dump и другую
+        # переменную, нужно работать с тем, что дает пользователь, как в методе "post_create_training"
+        convert_training_template = training_data.model_dump(exclude_unset=True)
 
-        current_calendar_training["total_weight"] = 0
-        current_calendar_training["total_reps"] = 0
-        current_calendar_training["max_weight"] = 0
-        current_calendar_training["sets_count"] = 0
+        convert_training_template["total_weight"] = 0
+        convert_training_template["total_reps"] = 0
+        convert_training_template["max_weight"] = 0
+        convert_training_template["sets_count"] = 0
 
-        for exercise in current_calendar_training["training_details"]["details"]:
+        for exercise in convert_training_template["training_details"]:
+            exercise_in_training.add(exercise["exercise_id"])
+
+            e1rm_exercise = 0
+            exercise["total_weight_exercise"] = 0
+            exercise["max_weight_exercise"] = 0
+            exercise["total_reps_exercise"] = 0
+            exercise["sets_count_exercise"] = 0
+
+            # Можно будет удалить, если с фронта будут приходить корректные посчитанные данные
             for approach in exercise["sets"]:
+                exercise["total_weight_exercise"] += approach["weight"] * approach["repetitions"]
+                exercise["total_reps_exercise"] += approach["repetitions"]
 
-                current_calendar_training["total_weight"] += approach["weight"] * approach["repetitions"]
-                current_calendar_training["total_reps"] += approach["repetitions"]
+                if exercise["max_weight_exercise"] < approach["weight"]:
+                    exercise["max_weight_exercise"] = approach["weight"]
+                exercise["sets_count_exercise"] += 1
 
-                if current_calendar_training["max_weight"] < approach["weight"]:
-                    current_calendar_training["max_weight"] = approach["weight"]
-                current_calendar_training["sets_count"] += 1
+                if approach["repetitions"] <= 12:
+                    if e1rm_exercise < approach["weight"]*(1+approach["repetitions"]/30):
+                        e1rm_exercise = approach["weight"]*(1+approach["repetitions"]/30)
 
-        print(f"2{current_calendar_training}")
+            convert_training_template["total_weight"] += exercise["total_weight_exercise"]
+            convert_training_template["total_reps"] += exercise["total_reps_exercise"]
+            if convert_training_template["max_weight"] < exercise["max_weight_exercise"]:
+                convert_training_template["max_weight"] = exercise["max_weight_exercise"]
+            convert_training_template["sets_count"] += exercise["sets_count_exercise"]
+
+            # Проверяем, есть ли на эту дату уже записанные e1rm в таблице в бд, если да,
+            # то нужно менять эти данные, если нет, то просто добавим
+            db_current_e1rm = await db.execute(select(models.E1rmDaily).where(
+                (models.E1rmDaily.date == date) & (models.E1rmDaily.user_id == user_id) & (
+                            models.E1rmDaily.exercise_id == exercise["exercise_id"])))
+            current_e1rm = db_current_e1rm.scalars().first()
+
+            # Если ещё нет с таким упражнением строчки - создаем новую, если есть, то просто меняем e1rm.
+            if not current_e1rm:
+                db_e1rm = models.E1rmDaily(
+                    user_id=user_id,
+                    date=date,
+                    exercise_id=exercise["exercise_id"],
+                    e1rm_daily=round(e1rm_exercise, 2)
+                )
+                db.add(db_e1rm)
+            else:
+                if current_e1rm.e1rm_daily < e1rm_exercise:
+                    current_e1rm.e1rm_daily = round(e1rm_exercise, 2)
+
+        # Получаем список всех максимумов по всем упражнениям из тренировки
+        db_max_exercises_e1rm = await db.execute(
+            select(models.E1rmDaily.exercise_id, func.max(models.E1rmDaily.e1rm_daily).label("max_e1rm_daily"))
+            .where(
+                (models.E1rmDaily.exercise_id.in_(exercise_in_training)) &
+                (models.E1rmDaily.user_id == user_id) &
+                (models.E1rmDaily.date != date))
+            .group_by(models.E1rmDaily.exercise_id))
+        db_max_exercises_e1rm = db_max_exercises_e1rm.mappings().all()
+
+        # Создание отдельного словаря, где ключ - exercise_id, а e1rm_max = значение
+        max_exercises_e1rm = {}
+        for i in db_max_exercises_e1rm:
+            max_exercises_e1rm[i["exercise_id"]] = i["max_e1rm_daily"]
+
+        # Получаем список всех упражнений из тренировки за указанную дату
+        db_date_exercises_e1rm = await db.execute(select(models.E1rmDaily)
+            .where(
+                (models.E1rmDaily.exercise_id.in_(exercise_in_training)) &
+                (models.E1rmDaily.user_id == user_id) &
+                (models.E1rmDaily.date == date)))
+        db_date_exercises_e1rm = db_date_exercises_e1rm.scalars().all()
+
+        # На user_id, date и exercise_id - вместе они все уникальны, поэтому на 1 date и 1 user_id будет уникальный список exercise_id
+        for exercise in db_date_exercises_e1rm:
+            if exercise.e1rm_daily > max_exercises_e1rm[exercise.exercise_id]:
+                progress_e1rm.append({
+                    "id": exercise.id,
+                    "user_id": exercise.user_id,
+                    "date": exercise.date,
+                    "exercise_id": exercise.exercise_id,
+                    "e1rm_daily": round(exercise.e1rm_daily - max_exercises_e1rm[exercise.exercise_id], 2)
+                })
+
+        current_calendar_training.sRPE = convert_training_template["sRPE"]
+        current_calendar_training.time = convert_training_template["time"]
+        current_calendar_training.total_weight = convert_training_template["total_weight"]
+        current_calendar_training.total_reps = convert_training_template["total_reps"]
+        current_calendar_training.max_weight = convert_training_template["max_weight"]
+        current_calendar_training.sets_count = convert_training_template["sets_count"]
+        current_calendar_training.training_details = convert_training_template["training_details"]
+        current_calendar_training.comment = convert_training_template["comment"]
+        current_calendar_training.session_load = current_calendar_training.sRPE * (current_calendar_training.time // 60)
 
         await db.commit()
         await db.refresh(current_calendar_training)
-        return current_calendar_training
+        result = current_calendar_training.to_dict()
+        result["progress"] = progress_e1rm
+        return result
 
     except SQLAlchemyError as e:
         await db.rollback()
@@ -812,7 +1008,7 @@ async def put_training(date: date,
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Внутренняя ошибка сервера"
+            detail="Внутренняя ошибка сервера."
         )
 
 async def delete_training(date: date,
@@ -826,7 +1022,6 @@ async def delete_training(date: date,
         result = await db.execute(select(models.Calendar).where(
             (models.Calendar.id == training_id) & (models.Calendar.user_id == user_id) & (models.Calendar.date == date)))
         result = result.scalars().first()
-        print(result)
 
         if not result:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Типа упражнений с ID {training_id} не существует.")
@@ -844,6 +1039,128 @@ async def delete_training(date: date,
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Внутренняя ошибка сервера"
+            detail=f"Внутренняя ошибка сервера."
+        )
+
+
+#=======================================================================================================================
+#                           Добавление, получение, изменение и удаление тренировок.
+#=======================================================================================================================
+
+
+async def get_muscle_map(
+        start_date: date,
+        end_date: date,
+        user_id: int,
+        db: AsyncSession
+) -> list[schemas.MuscleGroupCoefSchema] | Exception:
+    """
+    Получение тепловой карты на основе тренировок за последние 7 дней (вкл. сегодня)
+    """
+    try:
+        result = {}
+
+        # Все тренировки за период
+        db_result = await db.execute(select(models.Calendar).where(
+            (models.Calendar.date <= start_date) &
+            (models.Calendar.date >= end_date) &
+            (models.Calendar.user_id == user_id)))
+        result_training_days = db_result.scalars().all()
+
+        if not db_result:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail=f"У вас нет данных для анализа")
+
+        # Достаем все упражнения, которые были в эти дни
+        exercises_set = set()
+
+        for day in result_training_days:
+            for exercise in day.training_details["details"]:
+                exercises_set.add(exercise["exercise_id"])
+
+        # Получаем из БД все упражнения с доп инфой (интересует мышечные группы и их коэффициенты)
+        db_exercises = await db.execute(select(models.Exercises).where(models.Exercises.id.in_(list(exercises_set))))
+        db_exercises = db_exercises.scalars().all()
+
+        # Далее создаем словарь, который хранит в себе информацию об id упражнений и задействованных мышечных группах
+        dict_exercises = {}
+
+        for i in db_exercises:
+            if i.id not in dict_exercises:
+                dict_exercises[i.id] = i.to_dict()
+
+        # Собираем итоговый словарь, в котором будут id мышечной группы и словарь из доп данных (id (не нужно), name
+        # (не нужно), coefficient (нужно. мы его будем суммировать в зависимости от количества подходов))
+        # Тут мы берем в цикл каждый день тренировочный
+        for day in result_training_days:
+            # тут мы в цикл берем каждое упражнение + подходы
+            for exercise in day.training_details["details"]:
+                # Тут мы берем каждую группу мышц из упражнения и начинаем считать и добавлять в итоговый словарь
+                for muscle_group in dict_exercises[exercise["exercise_id"]]["muscle_group_in_exercise"]:
+                    if muscle_group["id"] not in result:
+                        muscle_group["coefficient"] = muscle_group["coefficient"] * len(exercise["sets"])
+                        result[muscle_group["id"]] = muscle_group
+                    else:
+                        temp_muscle_group = result[muscle_group["id"]]
+                        temp_muscle_group["coefficient"] += muscle_group["coefficient"] * len(exercise["sets"])
+                        result[muscle_group["id"]] = temp_muscle_group
+
+        return list(result.values())
+
+    except SQLAlchemyError as e:
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в get_muscle_map: {error_msg}")
+        print(f"Параметры запроса: {start_date=}, {end_date=}, {user_id=}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Внутренняя ошибка сервера."
+        )
+
+async def get_acwr(
+        user_id: int,
+        db: AsyncSession
+) -> int | Exception:
+    """
+    Получение Acute:Chronic Workload Ratio, соотношение острой и хронической нагрузки (сравнение средней нагрузки за 7 дней и 28 дней)
+    """
+    try:
+        end_date = date.today() - timedelta(days=1)
+        middle_date = end_date - timedelta(days=7)
+        start_date = end_date - timedelta(days=28)
+        print(start_date)
+        print(middle_date)
+        print(end_date)
+
+        # Сумма по полю session_load за 28 дней (хроническая нагрузка)
+        chronic_workload_db_result = await db.execute(select(func.sum(models.Calendar.session_load)).where(
+            (models.Calendar.date <= end_date) &
+            (models.Calendar.date >= start_date) &
+            (models.Calendar.user_id == user_id)))
+        chronic_workload_db_result = chronic_workload_db_result.scalar_one()
+
+        if chronic_workload_db_result == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="У вас не было тренировок за последний месяц.")
+
+        # Сумма по полю session_load за 7 дней (острая нагрузка)
+        acute_workload_db_result = await db.execute(select(func.sum(models.Calendar.session_load)).where(
+            (models.Calendar.date <= end_date) &
+            (models.Calendar.date >= middle_date) &
+            (models.Calendar.user_id == user_id)))
+        acute_workload_db_result = acute_workload_db_result.scalar_one()
+
+        return round(acute_workload_db_result/chronic_workload_db_result, 1)
+
+    except SQLAlchemyError as e:
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в get_acwr: {error_msg}")
+        print(f"Параметры запроса: {user_id=}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Внутренняя ошибка сервера."
         )
 

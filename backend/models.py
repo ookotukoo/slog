@@ -25,7 +25,7 @@ class UserCredentials(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     login: Mapped[str] = mapped_column(String(50), unique=True)
     password: Mapped[str] = mapped_column(String(255))
-    role: Mapped[UserRoleEnum]
+    role: Mapped[UserRoleEnum] = mapped_column(default=UserRoleEnum.user)
     created_at: Mapped[datetime.datetime] = mapped_column(default=func.now())
 
     def to_dict(self):
@@ -129,20 +129,26 @@ class Calendar(Base):
     __tablename__ = "calendar"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    date: Mapped[datetime.datetime]
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    total_weight: Mapped[int] = mapped_column(default=0)  # суммарный вес за упражнение
-    max_weight: Mapped[int] = mapped_column(default=0)    # максимальный вес в подходе
-    total_reps: Mapped[int] = mapped_column(default=0)    # общее количество повторений
-    sets_count: Mapped[int] = mapped_column(default=0)    # количество подходов
-    training_details: Mapped[dict] = mapped_column(JSONB)
+    date: Mapped[datetime.datetime]
+    time: Mapped[int] = mapped_column(default=0) # время тренировки. Вынести в отдельную таблицу
+    sRPE: Mapped[int] = mapped_column(default=0) # session Rating of Perceived Exertion - сессионная оценка воспринимаемой нагрузки. Вынести в отдельную таблицу
+    session_load: Mapped[int] = mapped_column(default=0) # измерение тренировки в единицах нагрузки. Рассчитается как sRPE x ((date_end-date_start) x 60). Вынести в отдельную таблицу
+    total_weight: Mapped[int] = mapped_column(default=0)  # суммарный вес за упражнение. Вынести в отдельную таблицу
+    max_weight: Mapped[int] = mapped_column(default=0)    # максимальный вес в подходе. Вынести в отдельную таблицу
+    total_reps: Mapped[int] = mapped_column(default=0)    # общее количество повторений. Вынести в отдельную таблицу
+    sets_count: Mapped[int] = mapped_column(default=0)    # количество подходов. Вынести в отдельную таблицу
+    training_details: Mapped[dict] = mapped_column(JSONB) # Думаю, что тут нужно хранить ещё и вес, который был поднят в рамках упражнения. А уже total_weigh считать проходя по каждому упражнению. Так проще
     comment: Mapped[str] = mapped_column(default="")
 
     def to_dict(self):
         return {
             "id": self.id,
-            "date": self.date,
             "user_id": self.user_id,
+            "date": self.date,
+            "time": self.time,
+            "sRPE": self.sRPE,
+            "session_load": self.session_load,
             "total_weight": self.total_weight,
             "max_weight": self.max_weight,
             "total_reps": self.total_reps,
@@ -151,3 +157,21 @@ class Calendar(Base):
             "comment": self.comment
         }
 
+
+class E1rmDaily(Base):
+    __tablename__ = "e1rm_daily"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user_credentials.id", ondelete="CASCADE"), nullable=False)
+    date: Mapped[datetime.date] = mapped_column(nullable=False)
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id", ondelete="CASCADE"), nullable=False)
+    e1rm_daily: Mapped[float] = mapped_column(default=0)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "date": self.date,
+            "exercise_id": self.exercise_id,
+            "e1rm_daily": self.e1rm_daily
+        }

@@ -84,13 +84,12 @@ async def app_sign_up(
     Регистрация пользователя
 
     Тело запроса:
-    - **login**: электронная почта.
+    - **login**: электронная почта;
     - **password**: пароль.
-    - **role**: роль (по умолчанию, можно только сменить).
 
     Возвращает:
-    - **login**: электронная почта.
-    - **role**: роль (по умолчанию, можно только сменить).
+    - **login**: электронная почта;
+    - **created_at**: дата и время создания юзера.
     """
     # Добавление данных в БД
     logging.debug(f"{user_credentials.login}")
@@ -205,8 +204,7 @@ async def app_get_all_type_of_exercises(
     Метод для получения всех типов упражнений.
     Только для пользователей с ролью "admin".
 
-    Возвращает:
-    Список из:
+    Возвращает список из:
     - **id**: уникальный идентификатор из базы данных;
     - **name**: наименование типа упражнения.
     """
@@ -297,8 +295,7 @@ async def app_get_all_muscle_group(
     Метод для получения всех мышечных групп.
     Только для пользователей с ролью "admin".
 
-    Возвращает:
-    Список из:
+    Возвращает список из:
     - **id**: уникальный идентификатор из базы данных;
     - **name**: наименование группы мышц.
     """
@@ -401,27 +398,6 @@ async def app_get_all_user_training_template(
 #                                       Ручки для создания упражнений
 #=======================================================================================================================
 
-@app.get("/exercise/all/", tags=["Exercise"], summary="Получение всех упражнений пользователя")
-async def app_get_exercise_all(
-        db: AsyncSession = Depends(get_db),
-        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
-) -> List[schemas.ExercisesSchema]:
-    """
-    Метод для получения упражнения пользователя из базы данных.
-
-    Возвращает список из:
-    - **id**: уникальный идентификатор;
-    - **name**: наименование упражнения;
-    - **created_by**: кем создано упражнение;
-    - **type_of_exercise_id**: тип упражнения (ID);
-    - **muscle_group_in_exercise**: список мышечных групп, которые используются в упражнении;
-    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
-    """
-    logging.debug(f"{current_credentials_user.login}")
-    result = await crud.get_exercise_all(user_id=current_credentials_user.id, db=db)
-    logging.debug(f"{result=}")
-    return [schemas.ExercisesSchema.model_validate(i.to_dict()) for i in result]
-
 @app.post("/exercise/add/", tags=["Exercise"], summary="Добавление упражнения")
 async def app_post_exercise(
         exercise: schemas.ExercisesInSchema,
@@ -448,6 +424,28 @@ async def app_post_exercise(
     result = await crud.post_exercises(user_id=current_credentials_user.id, db=db, exercise=exercise)
     logging.debug(f"{result=}")
     return schemas.ExercisesSchema.model_validate(result.to_dict())
+
+
+@app.get("/exercise/all/", tags=["Exercise"], summary="Получение всех упражнений пользователя")
+async def app_get_exercise_all(
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> List[schemas.ExercisesSchema]:
+    """
+    Метод для получения упражнения пользователя из базы данных.
+
+    Возвращает список из:
+    - **id**: уникальный идентификатор;
+    - **name**: наименование упражнения;
+    - **created_by**: кем создано упражнение;
+    - **type_of_exercise_id**: тип упражнения (ID);
+    - **muscle_group_in_exercise**: список мышечных групп, которые используются в упражнении;
+    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    """
+    logging.debug(f"{current_credentials_user.login}")
+    result = await crud.get_exercise_all(user_id=current_credentials_user.id, db=db)
+    logging.debug(f"{result=}")
+    return [schemas.ExercisesSchema.model_validate(i.to_dict()) for i in result]
 
 
 @app.get("/exercise/{id}/", tags=["Exercise"], summary="Получение упражнения по ID")
@@ -622,7 +620,7 @@ async def app_post_calendar_date(
         training_data: schemas.CalendarInSchema,
         db: AsyncSession = Depends(get_db),
         current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
-) -> schemas.CalendarOutSchema:
+) -> schemas.CalendarOutWithProgressSchema:
     """
     Метод для создания тренировки в календаре
 
@@ -638,6 +636,10 @@ async def app_post_calendar_date(
     - **sets_count**: количество подходов;
     - **training_details**: содержит в себе список упражнений из шаблона тренировки:
         - **exercise_id**: уникальный идентификатор упражнения;
+        - **total_weight_exercise**: суммарный вес за упражнение;
+        - **max_weight_exercise**: максимальный вес в подходе за упражнение;
+        - **total_reps_exercise**: общее количество повторений за упражнение;
+        - **sets_count_exercise**: количество подходов за упражнение;
         - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
             - **approach_number**: номер подхода;
             - **weight**: вес, который использовался в подходе;
@@ -655,17 +657,24 @@ async def app_post_calendar_date(
     - **sets_count**: количество подходов;
     - **training_details**: содержит в себе список упражнений из шаблона тренировки:
         - **exercise_id**: уникальный идентификатор упражнения;
+        - **total_weight_exercise**: суммарный вес за упражнение за упражнение;
+        - **max_weight_exercise**: максимальный вес в подходе за упражнение;
+        - **total_reps_exercise**: общее количество повторений за упражнение;
+        - **sets_count_exercise**: количество подходов за упражнение;
         - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
             - **approach_number**: номер подхода;
             - **weight**: вес, который использовался в подходе;
             - **repetitions**: количество повторений в подходе;
             - **rest**: отдых после подхода.
-    - **comment**: комментарий тренирующегося.
+    - **comment**: комментарий тренирующегося;
+    - **progress**: содержит в себе список из словарей с упражнениями, в которых был увеличен максимальный тоннаж на подход.
+
+    в progress не подтягивается наименование упражнения. слишком дорого по id потом получать наименование, лучше сразу отдавать
     """
     logging.debug(f"{date=}\n{training_data}\n{current_credentials_user.login}")
     result = await crud.post_create_training(date=date, user_id=current_credentials_user.id, db=db, training_data=training_data)
     logging.debug(f"{result=}")
-    return schemas.CalendarOutSchema.model_validate(result.to_dict())
+    return result
 
 
 @app.get("/calendar/{date}/", tags=["Calendar"], summary="Получение всех тренировок в конкретный день")
@@ -690,6 +699,10 @@ async def app_get_calendar_date(
     - **sets_count**: количество подходов;
     - **training_details**: содержит в себе список упражнений из шаблона тренировки:
         - **exercise_id**: уникальный идентификатор упражнения;
+        - **total_weight_exercise**: суммарный вес за упражнение за упражнение;
+        - **max_weight_exercise**: максимальный вес в подходе за упражнение;
+        - **total_reps_exercise**: общее количество повторений за упражнение;
+        - **sets_count_exercise**: количество подходов за упражнение;
         - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
             - **approach_number**: номер подхода;
             - **weight**: вес, который использовался в подходе;
@@ -710,7 +723,7 @@ async def app_put_training_template(
         calendar_template: schemas.CalendarOutSchema,
         db: AsyncSession = Depends(get_db),
         current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
-) -> schemas.CalendarOutSchema:
+) -> schemas.CalendarOutWithProgressSchema:
     """
     Метод для изменения тренировки по id.
 
@@ -728,6 +741,10 @@ async def app_put_training_template(
     - **sets_count**: количество подходов;
     - **training_details**: содержит в себе список упражнений из шаблона тренировки:
         - **exercise_id**: уникальный идентификатор упражнения;
+        - **total_weight_exercise**: суммарный вес за упражнение за упражнение;
+        - **max_weight_exercise**: максимальный вес в подходе за упражнение;
+        - **total_reps_exercise**: общее количество повторений за упражнение;
+        - **sets_count_exercise**: количество подходов за упражнение;
         - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
             - **approach_number**: номер подхода;
             - **weight**: вес, который использовался в подходе;
@@ -745,17 +762,24 @@ async def app_put_training_template(
     - **sets_count**: количество подходов;
     - **training_details**: содержит в себе список упражнений из шаблона тренировки:
         - **exercise_id**: уникальный идентификатор упражнения;
+        - **total_weight_exercise**: суммарный вес за упражнение за упражнение;
+        - **max_weight_exercise**: максимальный вес в подходе за упражнение;
+        - **total_reps_exercise**: общее количество повторений за упражнение;
+        - **sets_count_exercise**: количество подходов за упражнение;
         - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
             - **approach_number**: номер подхода;
             - **weight**: вес, который использовался в подходе;
             - **repetitions**: количество повторений в подходе;
             - **rest**: отдых после подхода.
-    - **comment**: комментарий тренирующегося.
+    - **comment**: комментарий тренирующегося;
+    - **progress**: содержит в себе список из словарей с упражнениями, в которых был увеличен максимальный тоннаж на подход.
+
+    в progress не подтягивается наименование упражнения. слишком дорого по id потом получать наименование, лучше сразу отдавать
     """
     logging.debug(f"{date=}\n{id=}\n{calendar_template=}\n{current_credentials_user.login}")
     result = await crud.put_training(date=date, id=id, user_id=current_credentials_user.id, training_data=calendar_template, db=db)
     logging.debug(f"{result=}")
-    return schemas.CalendarOutSchema.model_validate(result.to_dict())
+    return result
 
 
 @app.delete("/calendar/{date}/{id}", tags=["Calendar"], summary="Удаление тренировки")
@@ -772,23 +796,6 @@ async def app_delete_training_template(
     - **date**: дата
     - **id**: уникальный идентификатор шаблона тренировки.
 
-    Тело запроса:
-    - **id**: уникальный идентификатор записи в календаре;
-    - **date**: дата тренировки;
-    - **user_id**: уникальный идентификатор владельца записи;
-    - **total_weight**: суммарный вес за упражнения;
-    - **max_weight**: максимальный вес в подходе;
-    - **total_reps**: общее количество повторений;
-    - **sets_count**: количество подходов;
-    - **training_details**: содержит в себе список упражнений из шаблона тренировки:
-        - **exercise_id**: уникальный идентификатор упражнения;
-        - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
-            - **approach_number**: номер подхода;
-            - **weight**: вес, который использовался в подходе;
-            - **repetitions**: количество повторений в подходе;
-            - **rest**: отдых после подхода.
-    - **comment**: комментарий тренирующегося.
-
     Возвращает:
     - **id**: уникальный идентификатор записи в календаре;
     - **date**: дата тренировки;
@@ -799,6 +806,10 @@ async def app_delete_training_template(
     - **sets_count**: количество подходов;
     - **training_details**: содержит в себе список упражнений из шаблона тренировки:
         - **exercise_id**: уникальный идентификатор упражнения;
+        - **total_weight_exercise**: суммарный вес за упражнение за упражнение;
+        - **max_weight_exercise**: максимальный вес в подходе за упражнение;
+        - **total_reps_exercise**: общее количество повторений за упражнение;
+        - **sets_count_exercise**: количество подходов за упражнение;
         - **sets**: содержит в себе список подходов, рабочих весов, повторений и отдыха:
             - **approach_number**: номер подхода;
             - **weight**: вес, который использовался в подходе;
@@ -815,22 +826,52 @@ async def app_delete_training_template(
 #                                                  Страницы
 #=======================================================================================================================
 
-@app.get("/analytics/{date}/", tags=["Calendar"], summary="Получение всех тренировок в конкретный день")
-async def app_get_calendar_date(
-        date: date,
+
+@app.get("/analytics/musclemap/", tags=["Analytics"], summary="Метод для составления тепловой карты тела")
+async def app_get_analytics_musclemap(
         db: AsyncSession = Depends(get_db),
         current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
-) -> list[schemas.CalendarOutSchema]:
+) -> list[schemas.MuscleGroupCoefSchema]:
     """
-    Метод для получения аналитики на странице "Аналитика"
+    Метод для получения тепловой карты спортсмена на странице "Аналитика". Возвращает список из мышечных групп,
+    которые были задействованы в течение недели.
 
     Path параметры:
     -
 
-    Возвращает ??список из:
+    Возвращает список из:
+    - **id**: уникальный идентификатор мышечной группы;
+    - **name**: наименование мышечной группы;
+    - **user_id**: коэффициент использования мышечной группы в течение недели;
+
     """
-    result = await crud.get_training(date=date, user_id=current_credentials_user.id, db=db)
-    return [schemas.CalendarOutSchema.model_validate(i.to_dict()) for i in result]
+    logging.debug(f"{current_credentials_user.login=}")
+    result = await crud.get_muscle_map(start_date=date.today(), end_date=date.today() - timedelta(days=7), user_id=current_credentials_user.id, db=db)
+    logging.debug(f"{result=}")
+    return result
+
+
+@app.get("/analytics/acwr/", tags=["Analytics"], summary="Получение всех тренировок в конкретный день")
+async def app_get_acwr(
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> int:
+    """
+    Метод для получения отношение острой (последние 7 дней) к хронической (последние 28 дней) нагрузки (ACWR светофор).
+
+    Path параметры:
+    -
+
+    Возвращает int (float).
+
+    Вообще нужно подумать, как доработать данный параметр,
+    т.к. если были перерывы - то он не правильно считает. Доработка под вопросом.
+    """
+    logging.debug(f"{current_credentials_user.login=}")
+    result = await crud.get_acwr(user_id=current_credentials_user.id, db=db)
+    logging.debug(f"{result=}")
+    return result
+
 
 #=======================================================================================================================
 #                                                  Страницы

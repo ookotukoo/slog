@@ -38,24 +38,21 @@ class UsersSchema(BaseModel):
 
 
 class UserCredentialsInSchema(BaseModel):
-    model_config = ConfigDict(use_enum_values=True)
-
     login: EmailStr
     password: str = Field(max_length=255)
-    role: UserRoleEnum = Field(default=UserRoleEnum.user)
 
 
 class UserCredentialsOutSchema(BaseModel):
-    model_config = ConfigDict(use_enum_values=True)
-
     login: EmailStr
-    role: UserRoleEnum
     created_at: datetime.datetime
 
 
 class UserCredentialsSchema(UserCredentialsOutSchema):
+    model_config = ConfigDict(use_enum_values=True)
+
     id: int
     password: str
+    role: UserRoleEnum
 
 
 class TypeOfExercisesInSchema(BaseModel):
@@ -127,15 +124,37 @@ class TrainingTemplateAllNameSchema(BaseModel):
     name: str
 
 
+class ExerciseTemplateSchemaForCalendar(ExerciseTemplateSchema):
+    total_weight_exercise: int = Field(default=0)
+    max_weight_exercise: int = Field(default=0)
+    total_reps_exercise: int = Field(default=0)
+    sets_count_exercise: int = Field(default=0)
+
+
 class CalendarInSchema(BaseModel):
+    sRPE: int = Field(default=0, ge=1, le=10)
+    time: int = Field(gt=0)
     total_weight: int = Field(default=0)
     max_weight: int = Field(default=0)
     total_reps: int = Field(default=0)
     sets_count: int = Field(default=0)
-    training_details: TrainingTemplateOutSchema
+    training_details: List[ExerciseTemplateSchemaForCalendar]
     comment: str
+
 
 class CalendarOutSchema(CalendarInSchema):
     id: int
+    user_id: int
+    session_load: int
+
+
+class E1RMSchema(BaseModel):
+    id: int
     date: datetime.date
     user_id: int
+    exercise_id: int
+    e1rm_daily: float
+
+
+class CalendarOutWithProgressSchema(CalendarOutSchema):
+    progress: List[E1RMSchema]
