@@ -31,8 +31,8 @@ class UsersSchema(BaseModel):
     id: int
     name: str
     last_name: str | None
-    weight: int
-    height: int
+    weight: int = Field(gt=0, lt=700)
+    height: int = Field(gt=30, lt=300)
     age: datetime.date
     gender: GenderEnum
 
@@ -73,7 +73,7 @@ class MuscleGroupOutSchema(MuscleGroupInSchema):
 
 
 class MuscleGroupCoefSchema(MuscleGroupOutSchema):
-    coefficient: float
+    coefficient: float = Field(gt=0)
 
 
 class ExercisesInSchema(BaseModel):
@@ -96,10 +96,10 @@ class ExercisesSchema(BaseModel):
 
 
 class ExerciseDetails(BaseModel):
-    approach_number: int
-    weight: int
-    repetitions: int
-    rest: int
+    approach_number: int = Field(gt=0)
+    weight: int = Field(gt=0)
+    repetitions: int = Field(gt=0)
+    rest: int = Field(gt=0)
 
 
 class ExerciseTemplateSchema(BaseModel):
@@ -125,19 +125,19 @@ class TrainingTemplateAllNameSchema(BaseModel):
 
 
 class ExerciseTemplateSchemaForCalendar(ExerciseTemplateSchema):
-    total_weight_exercise: int = Field(default=0)
-    max_weight_exercise: int = Field(default=0)
-    total_reps_exercise: int = Field(default=0)
-    sets_count_exercise: int = Field(default=0)
+    total_weight_exercise: int = Field(default=0, gt=0)
+    max_weight_exercise: int = Field(default=0, gt=0)
+    total_reps_exercise: int = Field(default=0, gt=0)
+    sets_count_exercise: int = Field(default=0, gt=0)
 
 
 class CalendarInSchema(BaseModel):
     sRPE: int = Field(default=0, ge=1, le=10)
     time: int = Field(gt=0)
-    total_weight: int = Field(default=0)
-    max_weight: int = Field(default=0)
-    total_reps: int = Field(default=0)
-    sets_count: int = Field(default=0)
+    total_weight: int = Field(default=0, gt=0)
+    max_weight: int = Field(default=0, gt=0)
+    total_reps: int = Field(default=0, gt=0)
+    sets_count: int = Field(default=0, gt=0)
     training_details: List[ExerciseTemplateSchemaForCalendar]
     comment: str
 
@@ -145,7 +145,7 @@ class CalendarInSchema(BaseModel):
 class CalendarOutSchema(CalendarInSchema):
     id: int
     user_id: int
-    session_load: int
+    session_load: int = Field(gt=0)
 
 
 class E1RMSchema(BaseModel):
@@ -153,7 +153,7 @@ class E1RMSchema(BaseModel):
     date: datetime.date
     user_id: int
     exercise_id: int
-    e1rm_daily: float
+    e1rm_daily: float = Field(gt=0)
 
 
 class CalendarOutWithProgressSchema(CalendarOutSchema):
