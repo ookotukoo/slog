@@ -1,0 +1,528 @@
+# TASKS.md — план работ по Slog iOS
+
+Правила:
+- **Одна задача = один сеанс агента.**
+- Задача не считается выполненной, пока `xcodebuild build` не вернёт exit 0.
+- Задачи выполняются строго по порядку. Не переходить к следующей, пока предыдущая зелёная.
+- Человек коммитит результат после каждой задачи.
+
+---
+
+## Task 0 — Извлечение API-контракта
+
+**Цель:** `frontend/API_CONTRACT.md` — единственный источник правды по API.
+
+**Вход:** `Slog/openapi.json`.
+
+**Разрешено читать:** только `Slog/openapi.json`. Бэкенд не читать.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md`. Открой `Slog/openapi.json`. Сгенерируй
+> `frontend/API_CONTRACT.md` на русском языке по структуре:
+> 1. База URL и как конфигурируется (host, port).
+> 2. Авторизация: все эндпоинты логина/регистрации/refresh/logout, форматы
+>    запроса/ответа, время жизни токенов, формат заголовка, что делать при
+>    истечении access.
+> 3. Полный список эндпоинтов: метод, путь, path/query-параметры с типами,
+>    тело запроса, схема ответа, коды статусов, требования к авторизации.
+> 4. Полный список DTO: все поля, типы, обязательность, значения enum'ов.
+>    Особое внимание — структура JSONB-полей `training_details`,
+>    `muscle_group_in_exercise`, `TrainingTemplate.details` (они описаны
+>    в Pydantic-схемах и должны быть видны в OpenAPI).
+> 5. Конвенции пагинации/фильтрации/сортировки.
+> 6. Формат ошибок (envelope, коды).
+> 7. Загрузка файлов, если есть.
+> 8. Группировка фич для iOS по домену (Auth, Profile, Exercises, Calendar,
+>    Training Session, Templates, Analytics, Heatmap, Traffic Light).
+>
+> Не пиши Swift-код. Не меняй backend. Выведи только файл
+> `frontend/API_CONTRACT.md` и краткое резюме в 10 строк: база URL, схема
+> авторизации, домен, список эндпоинтов по группам.
+>
+> После выполнения остановись. Не переходи к Task 1.
+
+**Критерий приёмки:** файл создан, резюме получено, человек подтвердил.
+
+**После задачи:** человек присылает `API_CONTRACT.md` и резюме — проверяем, что все JSONB-структуры видны.
+
+---
+
+## Task 1 — Каркас Core + APIClient + Keychain
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** только `frontend/Slog/Slog/Core/` и `frontend/Slog/Slog/SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Создай:
+> - `Core/Config/AppConfig.swift` — base URL и порт из Info.plist с дефолтом
+>   `http://localhost:8000` для debug.
+> - `Core/Networking/Endpoint.swift` — протокол `Endpoint` (method, path,
+>   query, body) и generic `Request`.
+> - `Core/Networking/HTTPMethod.swift` — enum.
+> - `Core/Networking/AppError.swift` — enum ошибок: `.network`, `.unauthorized`,
+>   `.validation(String)`, `.server(String)`, `.decoding`, `.unknown`. Все
+>   user-facing сообщения на русском inline.
+> - `Core/Networking/APIErrorResponse.swift` — модель ошибки по контракту.
+> - `Core/Networking/Logger.swift` — обёртка над `os.Logger` с категориями.
+> - `Core/Networking/APIClient.swift` — `actor`, единственная точка HTTP.
+>   Подставляет Bearer. На 401 вызывает `AuthRefresher.refreshIfNeeded()` и
+>   повторяет запрос один раз. Декодирует ISO-8601 с fallback и
+>   `convertFromSnakeCase`. Маппит ошибки в `AppError`.
+> - `Core/Storage/KeychainStore.swift` — `actor`, get/set/delete.
+> - `Core/Storage/TokenStorage.swift` — access и refresh токены.
+> - `Core/Networking/AuthRefresher.swift` — `actor`, single-flight refresh.
+>   При провале вызывает `SignOutHandling.signOut()` (протокол-заглушка,
+>   реальный `AuthSession` появится в Task 3).
+>
+> Тесты в `SlogTests/APIClientTests.swift` через `URLProtocol`-заглушку:
+> - GET декодирует фикстуру в модель.
+> - 401 триггерит refresh ровно один раз на N параллельных запросов.
+> - Ошибки маппятся в `AppError` корректно.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0. Никаких новых warnings.
+
+---
+
+## Task 2 — Domain-модели (DTO)
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** только `frontend/Slog/Slog/Core/Models/` и `frontend/Slog/Slog/SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Для каждого DTO из раздела 4 контракта создай Swift-модель под
+> `Core/Models/<Area>/`:
+> - `struct`, `Codable`, `Sendable`, `Equatable`, `Identifiable` где уместно.
+> - Для enum'ов — обязательно `case unknown(String)` fallback.
+> - Для дат — кастомный `init(from:)` через общий декодер.
+> - Вложенные структуры `training_details`, `muscle_group_in_exercise`,
+>   `TrainingTemplate.details` — типизированные `struct` по контракту,
+>   никаких `[String: Any]`.
+> - `Core/Models/JSONCoding.swift` с настроенными `JSONDecoder`/`JSONEncoder`.
+>
+> Unit-тест на каждую модель: реалистичная JSON-фикстура, decode → encode →
+> сравнение. `SlogTests/ModelsTests.swift`.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 3 — Auth-фича
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `frontend/Slog/Slog/Features/Auth/`, `frontend/Slog/Slog/App/SlogApp.swift`,
+`Core/` при необходимости.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй Auth end-to-end:
+> - `AuthService` (протокол + live через `APIClient`): login, register,
+>   refresh, logout по контракту.
+> - `AuthSession` (`@Observable @MainActor`): `state: .checking /
+>   .authenticated(User) / .unauthenticated`, `signIn`, `signUp`, `signOut`.
+>   При старте читает токены из `TokenStorage`; если access валиден — грузит профиль.
+> - `LoginView`, `RegisterView`: валидация по контракту, инлайн-ошибки,
+>   `disable` при загрузке, `.textContentType(.username/.password/.newPassword)`,
+>   переключатель видимости пароля.
+> - `SlogApp.swift`: `switch session.state` → `ProgressView` /
+>   `PlaceholderHomeView` (заглушка) / `LoginView`.
+> - Строки на русском inline.
+>
+> Unit-тесты: `AuthSession` state transitions на стабах сервиса
+> (login success, login invalid, refresh fail → signOut).
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+>
+> Ручная проверка: человек запускает бэкенд локально, вводит реальные
+> креды в симуляторе, видит заглушку home после логина, выходит.
+
+---
+
+## Task 4 — Каркас приложения + навигация + дизайн-система
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md` (раздел 8). Бэкенд не читать.
+
+**Разрешено:** `Core/UI/`, `Features/Shell/`, `Features/Settings/`,
+`App/SlogApp.swift`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Создай:
+> - `Core/UI/ViewState.swift` — общий enum.
+> - `Core/UI/LoadingView.swift`, `EmptyStateView.swift`, `ErrorView.swift`,
+>   `SkeletonListView.swift`.
+> - `Core/UI/ErrorAlertModifier.swift` — `.errorAlert(error:onRetry:)`.
+> - `Core/UI/HapticEngine.swift` — обёртка над `UIImpactFeedbackGenerator` /
+>   `UINotificationFeedbackGenerator`.
+> - `Core/UI/Theme.swift` — цвета, отступы, радиусы. Только системные или из Assets.
+> - `Features/Shell/MainTabView.swift` — `TabView`. Табы по контракту.
+>   **Главный (первый) таб — Календарь.**
+> - Для каждой фичи из раздела 8 контракта — заглушка `<Feature>View.swift`
+>   с заголовком, пустым состоянием и `.navigationTitle`.
+> - `Features/Settings/SettingsView.swift` — профиль, «О приложении»,
+>   «Выйти» (destructive + haptic).
+> - `SlogApp.swift` — после `.authenticated` показывает `MainTabView`.
+>
+> Проверка: `xcodebuild build` exit 0. Человек кликает по всем табам — без краша.
+
+---
+
+## Task 5 — Profile
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Profile/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй фичу Profile:
+> - `ProfileService` — get/update профиля пользователя (`Users`).
+> - `ProfileVM` — `state: ViewState<UserProfile>`, `save(profile:)`.
+> - `ProfileView` — форма: имя, фамилия, вес (кг, `.decimalPad`), рост (см,
+>   `.numberPad`), возраст (DatePicker для даты рождения, `Users.age` — дата),
+>   пол (segmented control). Валидация по контракту.
+> - `ProfileEditView` — отдельный экран или inline-режим на `ProfileView`,
+>   с кнопкой Save и haptic на успех.
+> - Все поля — с крупным шрифтом и явными единицами измерения.
+>
+> Unit-тесты: декодирование профиля, успешное сохранение, ошибка валидации
+> от сервера.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 6 — Exercises Catalog
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Exercises/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй фичу Exercises Catalog:
+> - `ExercisesService` — список упражнений (глобальные + пользовательские),
+>   CRUD пользовательских упражнений, справочники `TypeOfExercise` и
+>   `MuscleGroup`.
+> - `ExercisesVM` — state, поиск по названию, фильтр по muscle_group, пагинация
+>   если в контракте есть.
+> - `ExercisesListView` — список с поисковой строкой `.searchable`, фильтр
+>   через `.toolbar` или chip-ряд. 4 состояния (loading/loaded/empty/error),
+>   pull-to-refresh.
+> - `CreateExerciseView` — форма создания упражнения: название, тип,
+>   muscle_group_in_exercise (выбор нескольких групп).
+> - `ExerciseDetailView` — просмотр и редактирование пользовательского упражнения.
+>   Глобальные (`is_global == true`) — только просмотр.
+>
+> Unit-тесты: декодирование списка, создание, ошибки.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 7a — Training Session (свободная тренировка)
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/TrainingSession/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй создание свободной тренировки (без шаблона):
+> - `TrainingService` — create/update тренировки (`Calendar`), эндпоинты по контракту.
+> - `ActiveTrainingVM` — состояние активной тренировки: список упражнений в
+>   сессии, для каждого — список подходов (вес, повторения). Локальный расчёт
+>   `total_weight`, `total_reps`, `sets_count`, `max_weight` для мгновенного
+>   отображения (по правилу 5.6 AGENTS.md — на сервер не отправлять).
+> - Таймер: стартует при открытии экрана, `time` = разница в секундах при сохранении.
+> - `ActiveTrainingView` — список упражнений с раскрывающимися подходами.
+>   Кнопка «Добавить упражнение» → sheet с `ExercisesListView` в режиме выбора.
+>   Кнопки «+» / «−» рядом с весом и повторениями — 48×48 pt. Haptic на «Подход сохранён».
+> - `AddSetView` или inline — вес (`.decimalPad`), повторения (`.numberPad`).
+>   Не больше 3 тапов от появления до сохранения.
+> - `SaveTrainingView` (или sheet) — комментарий, кнопка «Сохранить».
+> - При сохранении отправляется **только** тело тренировки (`training_details`),
+>   `comment`, `time`, `date`. Расчётные поля — нет.
+>
+> Unit-тесты: локальный расчёт `total_weight` / `sets_count`, парсинг
+> десятичных чисел из строки, сериализация `training_details` в JSON.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 7b — Training Session (по шаблону)
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/TrainingSession/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй создание тренировки по шаблону:
+> - В `ActiveTrainingView` (из Task 7a) добавь точку входа «Из шаблона».
+> - `TemplatePickerView` — список шаблонов пользователя (`TrainingTemplate`),
+>   выбор → создаёт активную тренировку с упражнениями из `details` шаблона,
+>   подходы пустые для заполнения.
+> - Логика сохранения — та же, что в Task 7a.
+>
+> Unit-тесты: преобразование `TrainingTemplate.details` в структуру активной
+> тренировки.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 8a — Training Calendar (главный экран истории)
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Calendar/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй календарь тренировок — **главный (первый) таб приложения**:
+> - `CalendarService` — список тренировок пользователя, фильтр по дате/диапазону
+>   (по контракту).
+> - `CalendarVM` — `state: ViewState<[TrainingSummary]>`, текущий месяц,
+>   навигация по месяцам, pull-to-refresh.
+> - `CalendarView` — месячная сетка (7 колонок), swipe между месяцами.
+>   Сегодняшний день выделен. На датах с тренировками — индикатор (точка).
+>   Тап на дату → `DayDetailView`.
+> - Кнопка «+» или FAB — создать тренировку → `ActiveTrainingView` (Task 7a)
+>   с предзаполненной датой.
+>
+> Unit-тесты: группировка тренировок по дням, навигация по месяцам
+> (граничные случаи — январь/декабрь).
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 8b — Day Detail & Training Detail
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Calendar/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй детали дня и тренировки:
+> - `DayDetailView` — список тренировок за день. Если пусто — empty state
+>   с кнопкой «Создать тренировку».
+> - `TrainingDetailView` — детали тренировки: упражнения, подходы, метрики
+>   (sRPE, session_load, total_weight и т.д. — читаются из `CalendarOut`).
+>   Кнопки «Редактировать» и «Удалить» (destructive, с подтверждением через
+>   `.alert` и haptic).
+> - Редактирование доступно всегда, включая прошлые тренировки.
+> - `EditTrainingView` — переиспользует `ActiveTrainingVM` из Task 7a в
+>   режиме редактирования.
+>
+> Unit-тесты: state transitions VM, удаление тренировки, редактирование.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 9 — Templates Management
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Templates/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй управление шаблонами тренировок:
+> - `TemplatesService` — CRUD шаблонов (`TrainingTemplate`).
+> - `TemplatesVM`, `TemplatesListView`, `TemplateEditView` (создание/редактирование
+>   шаблона: название + список упражнений с planned sets/reps/weight по структуре
+>   `details` из контракта).
+> - Удаление с подтверждением и haptic.
+>
+> Unit-тесты: CRUD, сериализация `details`.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 10 — Analytics (e1RM графики, детектор плато)
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Analytics/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй аналитику:
+> - `AnalyticsService` — эндпоинты `e1rm_daily`, прогресс тренировки
+>   (`CalendarOutWithProgressSchema.progress`).
+> - `AnalyticsVM` — state, выбор упражнения, диапазон дат.
+> - `AnalyticsView` — график e1RM по выбранному упражнению за период.
+>   Используй `Swift Charts` (встроен в iOS 16+, deployment target 17 — ок).
+> - Блок «Прогресс последней тренировки» — если `progress` не пуст, показать
+>   приросты по упражнениям (например, «Жим лёжа +3 кг»).
+> - Детектор плато: если бэкенд отдаёт признак плато — показать предупреждение.
+>   Если не отдаёт — уточнить у человека (согласно правилу 5.7).
+>
+> Unit-тесты: парсинг `progress`, state transitions.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 11 — Heatmap / Balance
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/Heatmap/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй тепловую карту нагрузки за последние 7 дней:
+> - `HeatmapService` — эндпоинт (по контракту) или агрегация подходов по
+>   muscle_group за 7 дней из списка тренировок.
+> - `HeatmapVM` — state: `[MuscleGroupLoad]`, где `MuscleGroupLoad` содержит
+>   `muscle_group_id`, `name`, `sets_count`, `color_level`.
+> - `HeatmapView` — **сетка карточек** (по 2–3 в ряд на iPhone). Каждая карточка:
+>   название группы + количество подходов + цветовой индикатор.
+> - Цветовая шкала (полуинтервалы):
+>   - `[0, 5)` подходов — серый (нет/мало)
+>   - `[5, 10)` — синий (норма)
+>   - `[10, 20)` — зелёный (много)
+>   - `[20, ∞)` — красный (перетрен)
+> - Тёмная тема — приоритет.
+>
+> Unit-тесты: агрегация подходов, выбор цвета по количеству (граничные
+> случаи 0, 4, 5, 9, 10, 19, 20, 100).
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 12 — Traffic Light (травмобезопасность)
+
+**Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
+
+**Разрешено:** `Features/TrafficLight/`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>
+> Реализуй индикатор травмобезопасности:
+> - `TrafficLightService` — эндпоинт, возвращающий число (отношение острой
+>   нагрузки к хронической).
+> - `TrafficLightVM` — state с числом и вычисленным уровнем.
+> - Компонент `TrafficLightBanner` — цветной баннер в начале тренировки:
+>   зелёный (норм), жёлтый (осторожно), красный (высокий риск).
+>   Пороги — уточнить у человека (правило 5.7), если в контракте их нет.
+> - Встраивается в `ActiveTrainingView` (Task 7a) в верхней части экрана.
+>
+> Unit-тесты: выбор уровня по числу.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task 13 — Защита активной тренировки (draft)
+
+**Вход:** `AGENTS.md`. Бэкенд не читать.
+
+**Разрешено:** `Core/Storage/DraftStorage.swift`, `Features/TrainingSession/`,
+`App/SlogApp.swift`, `SlogTests/`.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md`. Не читай backend.
+>
+> Добавь защиту от потери активной тренировки:
+> - `Core/Storage/DraftStorage.swift` — сохранение/чтение JSON-черновика
+>   активной тренировки в Documents directory. Actor-safe.
+> - В `ActiveTrainingVM`: при каждом изменении (добавлен подход, удалён,
+>   изменён вес) — автосохранение черновика (debounce 500мс).
+> - При запуске приложения (в `SlogApp` или `MainTabView`): если черновик
+>   существует и не старше 24 часов — показать `.alert` «Продолжить
+>   тренировку?» с кнопками «Продолжить» / «Удалить черновик».
+> - При успешном сохранении тренировки на сервере — черновик удаляется.
+>
+> Unit-тесты: сохранение/чтение/удаление черновика, восстановление состояния VM.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+
+---
+
+## Task Final — Полировка и миграция строк
+
+**Вход:** `AGENTS.md`. Бэкенд не читать.
+
+**Промпт:**
+
+> Прочитай `AGENTS.md`. Не читай backend. Пройди по всему `frontend/Slog/Slog/`:
+> 1. Dark mode контраст на всех экранах.
+> 2. Dynamic Type до `.accessibility3`.
+> 3. Все списки имеют loading / empty / error.
+> 4. Haptics на destructive actions.
+> 5. Skeleton-загрузка на списках.
+> 6. Отступы соответствуют `Theme`.
+> 7. **Миграция UI-строк в `Resources/Localizable.xcstrings`**: все inline
+>    русские строки заменены на ключи (`auth.login.button` → «Войти»),
+>    язык по умолчанию — `ru`.
+> 8. Accessibility label на иконках-кнопках.
+> 9. Убраны `TODO`, `try!`, `fatalError` в не-`preconditionFailure` путях.
+>
+> Проверка: `xcodebuild build` + `xcodebuild test` exit 0. Никаких новых warnings.
+
+---
+
+## [Post-MVP] Интерактивная карта тела
+
+Не входит в MVP. Требует:
+- SVG-разбивку тела (передняя + задняя проекция) с отдельными `<path>`
+  для каждой из 17 muscle_group.
+- Конвертацию SVG-путей в SwiftUI `Path`.
+- Маппинг `muscle_group_id → path`.
+
+Можно взять данные из открытых проектов (react-body-highlighter, MIT).
+Отдельная задача — после Task Final, если будет желание.
+
+---
+
+## Git-стратегия
+
+- Один `main`.
+- Человек коммитит после каждой успешной задачи:
+  ```
+  feat(ios): task N — <короткое описание>
+  ```
+- Commit message — на английском.
