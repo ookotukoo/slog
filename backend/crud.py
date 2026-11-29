@@ -176,7 +176,6 @@ async def create_type_of_exercise(current_user: schemas.UserCredentialsSchema, t
             detail="Внутренняя ошибка сервера"
         )
 
-@access_control_admin
 async def get_type_of_exercise(current_user: schemas.UserCredentialsSchema, db: AsyncSession, typeofexercise_id: int) -> models.TypeOfExercise | Exception:
     """
     Функция, которая получает id типа упражнения и возвращает все данные по id типа упражнения
@@ -200,7 +199,6 @@ async def get_type_of_exercise(current_user: schemas.UserCredentialsSchema, db: 
             detail="Внутренняя ошибка сервера"
         )
 
-@access_control_admin
 async def get_all_type_of_exercises(current_user: schemas.UserCredentialsSchema, db: AsyncSession) -> list[models.TypeOfExercise]:
     """
     Функция, которая возвращает все типы упражнений
@@ -302,7 +300,6 @@ async def create_muscle_group(current_user: schemas.UserCredentialsSchema, db: A
             detail="Внутренняя ошибка сервера"
         )
 
-@access_control_admin
 async def get_muscle_group(current_user: schemas.UserCredentialsSchema, db: AsyncSession, muscle_group_id: int) -> models.MuscleGroup | Exception:
     """
     Функция, которая получает id мышечной группы и возвращает все данные по id мышечной группы
@@ -326,7 +323,6 @@ async def get_muscle_group(current_user: schemas.UserCredentialsSchema, db: Asyn
             detail="Внутренняя ошибка сервера"
         )
 
-@access_control_admin
 async def get_all_muscle_group(current_user: schemas.UserCredentialsSchema, db: AsyncSession) -> list[models.MuscleGroup]:
     """
     Функция, которая возвращает все типы упражнений
