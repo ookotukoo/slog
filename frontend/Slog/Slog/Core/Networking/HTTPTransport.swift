@@ -63,7 +63,7 @@ nonisolated struct HTTPTransport: Sendable {
 
     private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let method = request.httpMethod ?? ""
-        let path = request.url?.path ?? ""
+        let path = request.url?.path() ?? ""
         Logger.network.debug("→ \(method, privacy: .public) \(path, privacy: .public)")
         let data: Data
         let response: URLResponse
@@ -94,7 +94,7 @@ nonisolated struct HTTPTransport: Sendable {
         do {
             return try JSONCoding.makeDecoder().decode(T.self, from: data)
         } catch {
-            let path = request.url?.path ?? ""
+            let path = request.url?.path() ?? ""
             Logger.network.error("Decoding \(String(describing: T.self), privacy: .public) from \(path, privacy: .public) failed: \(error)")
             throw AppError.decoding
         }
