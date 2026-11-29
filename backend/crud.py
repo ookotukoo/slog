@@ -809,7 +809,8 @@ async def post_create_training(date: date, user_id: int, db: AsyncSession, train
 
         # На user_id, date и exercise_id - вместе они все уникальны, поэтому на 1 date и 1 user_id будет уникальный список exercise_id
         for exercise in db_date_exercises_e1rm:
-            if exercise.e1rm_daily > max_exercises_e1rm[exercise.exercise_id]:
+            # Первое выполнение упражнения — сравнивать не с чем, это не прогресс
+            if exercise.exercise_id in max_exercises_e1rm and exercise.e1rm_daily > max_exercises_e1rm[exercise.exercise_id]:
                 progress_e1rm.append({
                     "id": exercise.id,
                     "user_id": exercise.user_id,
@@ -974,7 +975,8 @@ async def put_training(date: date,
 
         # На user_id, date и exercise_id - вместе они все уникальны, поэтому на 1 date и 1 user_id будет уникальный список exercise_id
         for exercise in db_date_exercises_e1rm:
-            if exercise.e1rm_daily > max_exercises_e1rm[exercise.exercise_id]:
+            # Первое выполнение упражнения — сравнивать не с чем, это не прогресс
+            if exercise.exercise_id in max_exercises_e1rm and exercise.e1rm_daily > max_exercises_e1rm[exercise.exercise_id]:
                 progress_e1rm.append({
                     "id": exercise.id,
                     "user_id": exercise.user_id,
