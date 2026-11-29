@@ -145,6 +145,7 @@ class CalendarInSchema(BaseModel):
 class CalendarOutSchema(CalendarInSchema):
     id: int
     user_id: int
+    date: datetime.date
     session_load: int = Field(gt=0)
 
 
