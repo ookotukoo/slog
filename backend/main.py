@@ -927,6 +927,34 @@ async def app_get_analytics_musclemap(
     return result
 
 
+@app.get("/analytics/e1rm/", tags=["Analytics"], summary="История e1RM по упражнению")
+async def app_get_analytics_e1rm(
+        exercise_id: int,
+        date_from: date,
+        date_to: date,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> list[schemas.E1RMSchema]:
+    """
+    Метод для получения истории дневного e1RM (лучший расчётный максимум за день) по упражнению.
+
+    Query параметры:
+    - **exercise_id**: уникальный идентификатор упражнения;
+    - **date_from**: начало периода (включительно);
+    - **date_to**: конец периода (включительно).
+
+    Возвращает список точек, отсортированный по date (абсолютные значения e1RM, кг).
+    Если данных нет — пустой список.
+    """
+    if date_from > date_to:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail="date_from должна быть не позже date_to.")
+    logging.debug(f"{exercise_id=}\n{date_from=}\n{date_to=}\n{current_credentials_user.login}")
+    result = await crud.get_e1rm_history(user_id=current_credentials_user.id, exercise_id=exercise_id,
+                                         date_from=date_from, date_to=date_to, db=db)
+    return [schemas.E1RMSchema.model_validate(i.to_dict()) for i in result]
+
+
 @app.get("/analytics/acwr/", tags=["Analytics"], summary="Получение всех тренировок в конкретный день")
 async def app_get_acwr(
         db: AsyncSession = Depends(get_db),

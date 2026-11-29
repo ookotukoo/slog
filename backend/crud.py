@@ -1166,6 +1166,38 @@ async def get_muscle_map(
             detail=f"Внутренняя ошибка сервера."
         )
 
+async def get_e1rm_history(
+        user_id: int,
+        exercise_id: int,
+        date_from: date,
+        date_to: date,
+        db: AsyncSession
+) -> list[models.E1rmDaily] | Exception:
+    """
+    История дневного e1RM по упражнению за период (границы включительные)
+    """
+    try:
+        db_result = await db.execute(select(models.E1rmDaily).where(
+            (models.E1rmDaily.user_id == user_id) &
+            (models.E1rmDaily.exercise_id == exercise_id) &
+            (models.E1rmDaily.date >= date_from) &
+            (models.E1rmDaily.date <= date_to) &
+            # Дни только с подходами > 12 повторений или со своим весом дают e1RM = 0 — это не точка графика
+            (models.E1rmDaily.e1rm_daily > 0))
+            .order_by(models.E1rmDaily.date))
+        return db_result.scalars().all()
+
+    except SQLAlchemyError as e:
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в get_e1rm_history: {error_msg}")
+        print(f"Параметры запроса: {user_id=}, {exercise_id=}, {date_from=}, {date_to=}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Внутренняя ошибка сервера"
+        )
+
 async def get_acwr(
         user_id: int,
         db: AsyncSession
