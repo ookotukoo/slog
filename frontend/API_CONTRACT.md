@@ -36,11 +36,14 @@
 
 - OAuth2 Password Flow (`OAuth2PasswordBearer`, `tokenUrl = "signin"`), JWT.
 - Заголовок: `Authorization: Bearer <access_token>`.
-- Payload токена: `{"sub": "<email>", "exp": <unix-time>}`. Алгоритм и секрет — из `.env`
-  бэкенда (`ALGORITHM`, `SECRET_KEY`).
+- Payload access-токена: `{"sub": "<email>", "exp": <unix-time>}`; refresh-токена —
+  `{"sub": "<email>", "type": "refresh", "exp": <unix-time>}`. Алгоритм и секрет — из `.env`
+  бэкенда (`ALGORITHM`, `SECRET_KEY`). Клиент токены не декодирует — хранит как строки.
 - **Время жизни access-токена**: `ACCESS_TOKEN_EXPIRE_MINUTES` из `.env` бэкенда
-  (значение на клиенте неизвестно; `expires_in` в ответе **не возвращается**).
-- **Refresh-токена нет. Ручки refresh нет. Ручки logout нет.**
+  (dev: 90 минут; `expires_in` в ответе **не возвращается**).
+- **Время жизни refresh-токена**: `REFRESH_TOKEN_EXPIRE_DAYS` (по умолчанию 30 дней).
+- Refresh-токен не принимается защищёнными ручками (`401`), access — ручкой `/refresh/` (`401`).
+- **Ручки logout нет** (токены stateless, отзыва нет) — logout чисто клиентский.
 
 ### 2.2. Регистрация — 2 шага
 
@@ -48,7 +51,7 @@
 2. `POST /signin/` — получить токен.
 3. `POST /signup/profile/` (с токеном) — создать профиль (имя, вес, рост, дата рождения, пол).
 
-Без шага 3 большинство функций недоступны: `GET /user/` вернёт `404`, а создание
+`last_name` в профиле необязателен. Без шага 3 большинство функций недоступны: `GET /user/` вернёт `404`, а создание
 тренировки упадёт с `500` (FK `calendar.user_id → users.id`).
 Признак «профиль не заполнен» для роутинга онбординга: `GET /user/` → `404`.
 
@@ -83,9 +86,19 @@
 
 Ответ `200` (`Token`):
 ```json
-{ "access_token": "<jwt>", "token_type": "bearer" }
+{ "access_token": "<jwt>", "refresh_token": "<jwt>", "token_type": "bearer" }
 ```
 Ошибки: `401` `{"detail":"Incorrect username or password"}` + заголовок `WWW-Authenticate: Bearer`; `422` — не переданы поля.
+
+#### `POST /refresh/`
+`Content-Type: application/json`, без `Authorization`. Тело (`RefreshTokenInSchema`):
+```json
+{ "refresh_token": "<jwt>" }
+```
+Ответ `200` (`Token`) — **новая пара** токенов (сохранить оба, старый refresh при этом
+остаётся валидным до своего `exp`).
+Ошибки: `401` `{"detail":"Invalid refresh token"}` — битый/истёкший refresh, передан access-токен,
+пользователь удалён; `422` — нет поля `refresh_token`.
 
 ### 2.4. Истечение / невалидность токена
 
@@ -98,10 +111,14 @@ WWW-Authenticate: Bearer
 {"detail": "Could not validate credentials"}    // истёк / битый токен
 ```
 
-**Что делать фронту:** refresh невозможен → на любой `401` от защищённой ручки
-удалить токен из Keychain и перевести `AuthSession` в `.unauthenticated` (экран логина).
-`AuthRefresher` из AGENTS.md в текущем API реализовать нечем (см. «Открытые вопросы»).
-Logout — чисто клиентский: удалить токен из Keychain.
+**Что делать фронту** (схема `AuthRefresher` из AGENTS.md):
+1. На `401` от защищённой ручки — single-flight `POST /refresh/` с сохранённым refresh-токеном.
+2. Успех → сохранить новую пару в Keychain, повторить исходный запрос один раз.
+3. `401` от `/refresh/` (или нет refresh-токена) → удалить токены из Keychain,
+   `AuthSession` → `.unauthenticated`.
+4. `401` от `/signin/` — это неверный логин/пароль, refresh не делать.
+
+Logout — чисто клиентский: удалить оба токена из Keychain.
 
 ---
 
@@ -120,15 +137,17 @@ Logout — чисто клиентский: удалить токен из Keych
 | 1 | POST | `/signup/user_credentials/` | — | `UserCredentialsInSchema` | `UserCredentialsOutSchema` |
 | 2 | POST | `/signup/profile/` | 🔒 | `UsersInSchema` | `UsersSchema` |
 | 3 | POST | `/signin/` | — | form `Body_login_signin__post` | `Token` |
+| 3a | POST | `/refresh/` | — | `RefreshTokenInSchema` | `Token` |
 | 4 | GET | `/user/` | 🔒 | — | `UsersSchema` |
+| 4a | PUT | `/user/` | 🔒 | `UsersInSchema` | `UsersSchema` |
 | 5 | GET | `/user/trainingtemplates/` | 🔒 | — | `[TrainingTemplateAllNameSchema]` |
 | 6 | POST | `/typeofexercise/add/` | 🔒👑 | `TypeOfExercisesInSchema` | `TypeOfExercisesOutSchema` |
-| 7 | GET | `/typeofexercise/all/` | 🔒👑 | — | `[TypeOfExercisesOutSchema]` |
-| 8 | GET | `/typeofexercise/{id}/` | 🔒👑 | — | `TypeOfExercisesOutSchema` |
+| 7 | GET | `/typeofexercise/all/` | 🔒 | — | `[TypeOfExercisesOutSchema]` |
+| 8 | GET | `/typeofexercise/{id}/` | 🔒 | — | `TypeOfExercisesOutSchema` |
 | 9 | DELETE | `/typeofexercise/{id}/` | 🔒👑 | — | `TypeOfExercisesOutSchema` |
 | 10 | POST | `/musclegroup/add/` | 🔒👑 | `MuscleGroupInSchema` | `MuscleGroupOutSchema` |
-| 11 | GET | `/musclegroup/all/` | 🔒👑 | — | `[MuscleGroupOutSchema]` |
-| 12 | GET | `/musclegroup/{id}/` | 🔒👑 | — | `MuscleGroupOutSchema` |
+| 11 | GET | `/musclegroup/all/` | 🔒 | — | `[MuscleGroupOutSchema]` |
+| 12 | GET | `/musclegroup/{id}/` | 🔒 | — | `MuscleGroupOutSchema` |
 | 13 | DELETE | `/musclegroup/{id}/` | 🔒👑 | — | `MuscleGroupOutSchema` |
 | 14 | POST | `/exercise/add/` | 🔒 | `ExercisesInSchema` | `ExercisesSchema` |
 | 15 | GET | `/exercise/all/` | 🔒 | — | `[ExercisesSchema]` |
@@ -137,15 +156,18 @@ Logout — чисто клиентский: удалить токен из Keych
 | 18 | GET | `/trainingtemplate/all/` | 🔒 | — | `[TrainingTemplateOutSchema]` |
 | 19 | PUT | `/trainingtemplate/{id}/` | 🔒 | `TrainingTemplateInSchema` | `TrainingTemplateOutSchema` |
 | 20 | DELETE | `/trainingtemplate/{id}/` | 🔒 | — | `TrainingTemplateOutSchema` |
+| 20a | GET | `/calendar/?date_from=&date_to=` | 🔒 | — | `[CalendarOutSchema]` |
 | 21 | POST | `/calendar/{date}/` | 🔒 | `CalendarInSchema` | `CalendarOutWithProgressSchema` |
 | 22 | GET | `/calendar/{date}/` | 🔒 | — | `[CalendarOutSchema]` |
 | 23 | PUT | `/calendar/{date}/{id}` | 🔒 | `CalendarOutSchema` | `CalendarOutWithProgressSchema` |
 | 24 | DELETE | `/calendar/{date}/{id}` | 🔒 | — | `CalendarOutSchema` |
 | 25 | GET | `/analytics/musclemap/` | 🔒 | — | `[MuscleGroupCoefSchema]` |
-| 26 | GET | `/analytics/acwr/` | 🔒 | — | `integer` (фактически число, см. ⚠️) |
+| 25a | GET | `/analytics/e1rm/?exercise_id=&date_from=&date_to=` | 🔒 | — | `[E1RMSchema]` |
+| 26 | GET | `/analytics/acwr/` | 🔒 | — | `number` |
 
 Path-параметры: `id` — `integer`; `date` — `string`, формат `date` (`YYYY-MM-DD`, например `2025-01-31`).
-Query-параметров нет ни у одной ручки.
+Query-параметры — только у `GET /calendar/` (`date_from`, `date_to`: `date`, обяз.) и
+`GET /analytics/e1rm/` (`exercise_id`: `integer`, `date_from`, `date_to`: `date`, все обяз.).
 
 ### 3.2. Детали по ручкам
 
@@ -160,23 +182,27 @@ Query-параметров нет ни у одной ручки.
 
 **3. `POST /signin/`** — см. п. 2.3.
 
+**3a. `POST /refresh/`** — см. п. 2.3.
+
 **4. `GET /user/`** 🔒 — профиль текущего пользователя (`UsersSchema`).
 Коды: `200`, `401`, `404` `"Пользователя с ID N не существует."` (профиль не создан), `500`.
-⚠️ Ручки изменения профиля нет.
+
+**4a. `PUT /user/`** 🔒 — изменение профиля, **полная замена**: тело `UsersInSchema`
+(не переданный `last_name` станет `null`), ответ `UsersSchema`.
+Коды: `200`, `401`, `404` (профиль ещё не создан), `422`, `500`.
 
 **5. `GET /user/trainingtemplates/`** 🔒 — краткий список шаблонов пользователя
 (`[{id, name}]`) для пикера.
 Коды: `200`, `401`, `404` (у пользователя нет шаблонов → трактовать как **empty state**), `500`.
 
-#### Справочники (admin)
+#### Справочники
 
 **6–9. `/typeofexercise/...`** — тип упражнения (`{id, name}`).
 **10–13. `/musclegroup/...`** — группа мышц (`{id, name}`).
-Все 👑 admin-only. Коды: `200`, `400` (дубликат имени при создании), `401`, `403`,
-`404` (нет записи по `id`; для `/all/` — список пуст), `422`, `500`.
-⚠️ Обычный пользователь **не может** получить список групп мышц и типов упражнений.
-Для отображения названий групп мышц используйте `muscle_group_in_exercise[].name`
-из `ExercisesSchema`.
+Чтение (`GET .../all/`, `GET .../{id}/`) — любому авторизованному пользователю.
+Создание и удаление — 👑 только admin (иначе `403`).
+Коды: `200`, `400` (дубликат имени при создании), `401`, `403`,
+`404` (нет записи по `id`; для `/all/` — список пуст → empty state), `422`, `500`.
 
 #### Exercises
 
@@ -185,15 +211,14 @@ Query-параметров нет ни у одной ручки.
 Тело `ExercisesInSchema`. Коды: `200`, `401`,
 `422` — валидация или `{"detail":"Указанного типа упражнения нет."}` /
 `{"detail":"Указанной группы мышц не существует."}`, `500`.
-⚠️ Требует знать `type_of_exercise_id` и `id` групп мышц, а получить их список может только admin.
+`type_of_exercise_id` и `id`/`name` групп мышц брать из `/typeofexercise/all/` и `/musclegroup/all/`.
+⚠️ Редактирования и удаления упражнений в API нет.
 
 **15. `GET /exercise/all/`** 🔒 — все упражнения пользователя **и** глобальные (`is_global = true`).
 Коды: `200`, `401`, `404` `"Отсутствует список упражнений"` (→ empty state), `500`.
 
-**16. `GET /exercise/{id}/`** 🔒 — упражнение по `id`.
-Коды: `200`, `401`, `404` `"У вас нет такого упражнения"`, `422`, `500`.
-⚠️ Ищет только среди `created_by == текущий пользователь`; **глобальные упражнения по id
-не отдаёт (404)**. Для названий использовать кэш из `/exercise/all/`.
+**16. `GET /exercise/{id}/`** 🔒 — своё или глобальное упражнение по `id`.
+Коды: `200`, `401`, `404` `"У вас нет такого упражнения"` (нет или чужое приватное), `422`, `500`.
 
 #### Templates
 
@@ -235,18 +260,19 @@ Query-параметров нет ни у одной ручки.
 ⚠️ Фактические ограничения (нарушение → `500` из-за валидации ответа, а не `422`):
 - `sRPE` фактически обязателен (1…10): при отсутствии default `0` → `session_load = 0` → `500`;
 - `time ≥ 60` секунд (иначе `session_load = 0` → `500`);
-- нужен хотя бы один подход (иначе итоговые суммы `0` → `500`);
-- ⚠️ при **первом в истории** использовании упражнения (нет e1RM за другие даты) сервер
-  падает с `500` (`KeyError` в расчёте `progress`). См. «Открытые вопросы».
+- нужен хотя бы один подход (иначе `sets_count`/`total_reps` = `0` → `500`);
 - профиль (`/signup/profile/`) должен быть создан, иначе `500`.
+Фронт валидирует эти условия до отправки.
+Первое в истории выполнение упражнения — не прогресс (в `progress` не попадает).
 
 **22. `GET /calendar/{date}/`** 🔒 — все тренировки за дату.
 Коды: `200`, `401`, `404` `"Тренировки отсутствуют в данный день."` (→ empty state), `422`, `500`.
 
 **23. `PUT /calendar/{date}/{id}`** 🔒 — обновить тренировку.
 Тело — `CalendarOutSchema` (в OpenAPI — `CalendarOutSchema-Input`): **обязательны**
-`id`, `user_id`, `session_load` (> 0), `time`, `training_details`, `comment`.
-Сервер игнорирует присланные `id`/`user_id`/`session_load` и расчётные поля и
+`id`, `user_id`, `date`, `session_load` (> 0), `time`, `training_details`, `comment`.
+Сервер игнорирует присланные `id`/`user_id`/`date`/`session_load` и расчётные поля и
+(дата берётся из path; переноса тренировки на другую дату нет),
 пересчитывает их (обновляются `sRPE`, `time`, `training_details`, `comment`).
 Удобно отправлять объект, полученный из GET, с изменёнными полями.
 Ответ `CalendarOutWithProgressSchema`.
@@ -257,10 +283,12 @@ Query-параметров нет ни у одной ручки.
 Коды: `200`, `401`, `404`, `422`, `500`.
 ⚠️ e1RM-записи за эту дату не удаляются.
 
-⚠️ **Ни одна calendar-ручка не возвращает поле `date`** (схема его не содержит) —
-дату фронт берёт из path-параметра запроса.
-⚠️ **Ручки «тренировки за период / список дат с тренировками» нет** — для месячного
-календаря придётся делать запрос на каждый день (см. «Открытые вопросы»).
+**20a. `GET /calendar/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`** 🔒 — все тренировки
+пользователя за период, границы **включительные** (для месячного календаря).
+Отсортированы по `date`, затем по `id`. Нет тренировок → `200 []` (не `404`).
+Коды: `200`, `401`, `422` (нет параметра, неверный формат или `date_from > date_to`), `500`.
+
+Все calendar-ручки возвращают поле `date` (`YYYY-MM-DD`).
 
 #### Analytics / Heatmap
 
@@ -275,15 +303,20 @@ Query-параметров нет ни у одной ручки.
 #### Analytics / Traffic Light (ACWR)
 
 **26. `GET /analytics/acwr/`** 🔒 — Acute:Chronic Workload Ratio.
-Считается как `Σ session_load за 7 дней / Σ session_load за 28 дней` (окна заканчиваются
-вчера, сегодняшний день не учитывается), округление до 0.1.
-Ответ — голое число JSON (не объект), в OpenAPI заявлен `integer`.
-Коды: `200`, `401`, `404` `"У вас не было тренировок за последний месяц."`, `500`.
-⚠️ Расчёт даёт дробное число, а схема ответа — `int`: для не целого значения
-FastAPI вернёт `500`. Если тренировок за 28 дней нет совсем — тоже `500` (сумма `null`),
-а не `404`. Фронт должен декодировать ответ как `Double` (терпимо к `1` и `0.8`).
-⚠️ Знаменатель — сумма за 28 дней, а не среднее за неделю, поэтому типичное
-значение ≈ 0.25, а не ≈ 1.0. Пороги «светофора» бэкенд не отдаёт.
+Считается как `Σ session_load за 7 дней / (Σ session_load за 28 дней / 4)` — острая нагрузка
+к среднему недельному за 4 недели. Окна заканчиваются вчера (сегодня не учитывается),
+ровно 7 и 28 дней включительно. Округление до 0.1. Равномерная нагрузка → `1.0`.
+Ответ — голое JSON-число (`number`, не объект), например `1.0`, `0.0`, `1.3`.
+Декодировать как `Double`.
+Коды: `200`, `401`, `404` `"У вас не было тренировок за последний месяц."` (→ empty state), `500`.
+Пороги «светофора» бэкенд не отдаёт (решение — на фронте, см. п. 9).
+
+**25a. `GET /analytics/e1rm/?exercise_id=N&date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`** 🔒 —
+история дневного e1RM по упражнению для графика. Ответ `[E1RMSchema]`, отсортирован по `date`;
+здесь `e1rm_daily` — **абсолютное** значение (кг), в отличие от `progress`.
+Дни с `e1rm_daily = 0` (только свой вес или все подходы > 12 повторений) не возвращаются.
+Нет данных → `200 []`.
+Коды: `200`, `401`, `422` (нет параметра, неверный формат или `date_from > date_to`), `500`.
 
 ---
 
@@ -299,7 +332,10 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 | Поле | Тип | Обяз. |
 |---|---|---|
 | `access_token` | string | да |
+| `refresh_token` | string | да |
 | `token_type` | string (всегда `"bearer"`) | да |
+
+**`RefreshTokenInSchema`** — `refresh_token: string` (обяз.).
 
 **`UserCredentialsInSchema`**
 | Поле | Тип | Обяз. | Ограничения |
@@ -313,7 +349,7 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 | `login` | string (email) | да |
 | `created_at` | date-time | да |
 
-**`UsersInSchema`** (запрос `POST /signup/profile/`)
+**`UsersInSchema`** (запрос `POST /signup/profile/` и `PUT /user/`)
 | Поле | Тип | Обяз. | Ограничения |
 |---|---|---|---|
 | `name` | string | да | ≤ 50 |
@@ -379,12 +415,12 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 | Поле | Тип | Обяз. | Ограничения |
 |---|---|---|---|
 | `approach_number` | int | да | `> 0`, номер подхода (1, 2, …) |
-| `weight` | int (кг) | да | `> 0` |
+| `weight` | number (кг) | да | `≥ 0`; дробный (`2.5`), `0` — собственный вес |
 | `repetitions` | int | да | `> 0` |
 | `rest` | int | да | `> 0`, отдых после подхода (единица не задана в коде; принимаем **секунды**) |
 
-⚠️ `weight` — **целое и строго > 0**: дробные веса (2.5 кг) и упражнения с собственным
-весом (`0`) API не принимает. `rest = 0` тоже не принимается (→ `422`).
+⚠️ `rest = 0` не принимается (→ `422`).
+На клиенте `weight` — `Double`; JSON может прийти и как `60`, и как `60.0`.
 
 **`ExerciseTemplateSchema`** — упражнение в шаблоне:
 | Поле | Тип | Обяз. |
@@ -423,8 +459,8 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 |---|---|---|---|
 | `exercise_id` | int | да | фронт |
 | `sets` | `[ExerciseDetails]` | да | фронт |
-| `total_weight_exercise` | int | нет (default 0, ограничение `> 0`) | **бэкенд** |
-| `max_weight_exercise` | int | нет (default 0, `> 0`) | **бэкенд** |
+| `total_weight_exercise` | number | нет (default 0, `≥ 0`) | **бэкенд** |
+| `max_weight_exercise` | number | нет (default 0, `≥ 0`) | **бэкенд** |
 | `total_reps_exercise` | int | нет (default 0, `> 0`) | **бэкенд** |
 | `sets_count_exercise` | int | нет (default 0, `> 0`) | **бэкенд** |
 
@@ -450,8 +486,8 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 |---|---|---|---|---|
 | `sRPE` | int | нет (default 0) | `1…10` | **да** (фактически обязателен) |
 | `time` | int (сек) | да | `> 0`; фактически `≥ 60` | да |
-| `total_weight` | int | нет (default 0) | `> 0` | **нет** (расчётное) |
-| `max_weight` | int | нет (default 0) | `> 0` | **нет** |
+| `total_weight` | number | нет (default 0) | `≥ 0` | **нет** (расчётное) |
+| `max_weight` | number | нет (default 0) | `≥ 0` | **нет** |
 | `total_reps` | int | нет (default 0) | `> 0` | **нет** |
 | `sets_count` | int | нет (default 0) | `> 0` | **нет** |
 | `training_details` | `[ExerciseTemplateSchemaForCalendar]` | да | ≥ 1 подход фактически | да |
@@ -476,6 +512,7 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 |---|---|---|---|
 | `id` | int | да | id записи календаря |
 | `user_id` | int | да | |
+| `date` | date | да | дата тренировки |
 | `session_load` | int | да | `> 0`, `= sRPE × (time // 60)` |
 
 **`CalendarOutWithProgressSchema`** = `CalendarOutSchema` +
@@ -490,7 +527,7 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 | `date` | date | да | |
 | `user_id` | int | да | |
 | `exercise_id` | int | да | |
-| `e1rm_daily` | number | да | `> 0`; в `progress` — **прирост** к прошлому максимуму, кг |
+| `e1rm_daily` | number | да | `> 0`; в `progress` — **прирост** к прошлому максимуму, в `/analytics/e1rm/` — абсолютное значение, кг |
 
 ### 4.6. Ошибки
 
@@ -510,15 +547,16 @@ FastAPI вернёт `500`. Если тренировок за 28 дней не�
 ## 5. Пагинация, фильтрация, сортировка
 
 - **Пагинации нет.** Все списки отдаются целиком.
-- **Фильтрации и сортировки через query нет.** Единственный «фильтр» — дата в path
-  у `/calendar/{date}/`.
-- Порядок элементов в списках не гарантирован (нет `ORDER BY`) — сортировать на клиенте
+- Фильтры: дата в path у `/calendar/{date}/`; период (`date_from`, `date_to`, включительно)
+  у `GET /calendar/` и `GET /analytics/e1rm/` (+ `exercise_id`).
+- Сортировку гарантируют только `GET /calendar/` (по `date`, `id`) и `GET /analytics/e1rm/`
+  (по `date`). В остальных списках порядок не гарантирован — сортировать на клиенте
   (упражнения — по `name`, тренировки за день — по `id`, подходы — по `approach_number`).
 - Пустые списки: большинство list-ручек отдают **`404`** вместо `[]`
   (`/exercise/all/`, `/trainingtemplate/all/`, `/user/trainingtemplates/`,
   `GET /calendar/{date}/`, `/typeofexercise/all/`, `/musclegroup/all/`).
   Фронт для этих ручек маппит `404` → `ViewState.empty`.
-  `/analytics/musclemap/` отдаёт `[]` с `200`.
+  `/analytics/musclemap/`, `GET /calendar/` (период) и `/analytics/e1rm/` отдают `[]` с `200`.
 
 ---
 
@@ -565,32 +603,32 @@ Envelope стандартный FastAPI, без кастомных обрабо�
 
 | Фича (`Features/…`) | Ручки | Примечания |
 |---|---|---|
-| **Auth** | `POST /signup/user_credentials/`, `POST /signin/` | Регистрация → автоматический вход. Logout — локально. Refresh нет. |
-| **Profile** | `POST /signup/profile/`, `GET /user/` | Онбординг-профиль после регистрации (`GET /user/` → `404` ⇒ показать форму). Редактирования нет. |
-| **Exercises** | `GET /exercise/all/`, `GET /exercise/{id}/`, `POST /exercise/add/` | Каталог (свои + глобальные), кэшировать для имён в календаре/прогрессе. Справочники `typeofexercise`/`musclegroup` — admin-only. |
-| **Calendar** | `GET /calendar/{date}/`, `DELETE /calendar/{date}/{id}` | Просмотр истории по дню. Нет ручки «дни с тренировками за месяц». |
+| **Auth** | `POST /signup/user_credentials/`, `POST /signin/`, `POST /refresh/` | Регистрация → автоматический вход. Single-flight refresh на `401`. Logout — локально. |
+| **Profile** | `POST /signup/profile/`, `GET /user/`, `PUT /user/` | Онбординг-профиль после регистрации (`GET /user/` → `404` ⇒ показать форму), редактирование. |
+| **Exercises** | `GET /exercise/all/`, `GET /exercise/{id}/`, `POST /exercise/add/`, `GET /typeofexercise/all/`, `GET /musclegroup/all/` | Каталог (свои + глобальные), кэшировать для имён в календаре/прогрессе. Редактирования/удаления упражнений нет. |
+| **Calendar** | `GET /calendar/?date_from=&date_to=`, `GET /calendar/{date}/`, `DELETE /calendar/{date}/{id}` | Месячная сетка — одним запросом за месяц; день — по дате. |
 | **Training Session** | `POST /calendar/{date}/`, `PUT /calendar/{date}/{id}`, `GET /exercise/all/` | Свободная тренировка или по шаблону (подставить `details` шаблона в `training_details`). `time` = секунды между «Начать» и «Сохранить». Показывать `progress` (рекорды e1RM) после сохранения. |
 | **Templates** | `GET /user/trainingtemplates/`, `GET /trainingtemplate/all/`, `POST /trainingtemplate/add/`, `PUT /trainingtemplate/{id}/`, `DELETE /trainingtemplate/{id}/` | Нет `GET /trainingtemplate/{id}/` — детали брать из `/trainingtemplate/all/`. |
-| **Analytics** | (`progress` из ответов Training Session) | Отдельных ручек истории e1RM / тоннажа за период нет. |
+| **Analytics** | `GET /analytics/e1rm/`, `progress` из ответов Training Session | График e1RM по упражнению за период. Признака плато бэкенд не отдаёт. |
 | **Heatmap** | `GET /analytics/musclemap/` | Последние 8 дней, пороги цвета 5/10/20. |
 | **Traffic Light** | `GET /analytics/acwr/` | Одно число; пороги светофора не определены бэкендом. |
-| *(Admin, вне MVP)* | `/typeofexercise/*`, `/musclegroup/*` | Только для роли `admin`. |
+| *(Admin, вне MVP)* | `POST/DELETE /typeofexercise/*`, `POST/DELETE /musclegroup/*` | Только для роли `admin`. |
 
 ---
 
-## 9. Открытые вопросы / пробелы контракта (решение — за человеком)
+## 9. Открытые вопросы / известные ограничения
 
-1. **Refresh/logout отсутствуют.** Схема из AGENTS.md (`AuthRefresher`, single-flight refresh)
-   неприменима: на `401` — сразу signOut. TTL access-токена клиенту неизвестен.
-2. **Месячный календарь**: нужна ручка вида `GET /calendar/?from=YYYY-MM-DD&to=YYYY-MM-DD`
-   (список дат/тренировок за период). Сейчас — только по одному дню.
-3. **Справочники для пользователя**: `GET /musclegroup/all/` и `GET /typeofexercise/all/`
-   admin-only, поэтому обычный пользователь не может собрать `ExercisesInSchema`.
-4. **Первый e1RM по упражнению** ломает `POST/PUT /calendar` (`500`, `KeyError` в `progress`).
-5. **ACWR**: тип ответа `int` vs дробный результат (`500`); `500` при отсутствии тренировок;
-   знаменатель — сумма за 28 дней, а не недельное среднее; нет порогов светофора.
-6. **Вес только целый и > 0** — нет дробных блинов и упражнений с собственным весом.
-7. **Нет поля `date`** в ответах calendar-ручек.
-8. **`GET /exercise/{id}/`** не отдаёт глобальные упражнения.
-9. **Аналитика прогресса** (история e1RM, тоннаж по неделям) — ручек нет.
-10. Нет `GET /trainingtemplate/{id}/` и ручки редактирования профиля.
+Устранено на бэкенде (ветка `feature/ios-mvp`): refresh-токен, ручка периода календаря,
+чтение справочников обычным пользователем, `500` при первом e1RM, ACWR, дробный/нулевой вес,
+`date` в ответах календаря, глобальные упражнения по id, история e1RM, редактирование профиля.
+Для уже развёрнутой БД применить вручную `backend/migrations/*.sql` (по порядку номеров).
+
+Остаётся (на фронт сейчас не влияет, решение — за человеком):
+1. **Пороги светофора ACWR** бэкенд не отдаёт — нужно решение человека к Task 12.
+2. **Признака плато** нет — уточнить к Task 10 (правило 5.7).
+3. Нет `GET /trainingtemplate/{id}/` — детали берутся из `/trainingtemplate/all/`.
+4. Нет редактирования/удаления пользовательских упражнений (Task 6 — только создание и просмотр).
+5. Пустые списки в старых ручках отдают `404` вместо `[]` (обрабатывается как empty state).
+6. Ограничения `POST/PUT /calendar` (`sRPE` 1…10, `time ≥ 60`, ≥ 1 подход) нарушаются → `500`,
+   а не `422`; фронт валидирует сам.
+7. `PUT /trainingtemplate/{id}/` не проверяет владельца шаблона.
