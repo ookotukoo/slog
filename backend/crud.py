@@ -427,6 +427,32 @@ async def get_user_data(db: AsyncSession, user_id: int) -> models.Users | Except
             detail="Внутренняя ошибка сервера"
         )
 
+async def put_user_data(db: AsyncSession, user_id: int, user: schemas.UsersInSchema) -> models.Users | Exception:
+    """
+    Полная замена данных профиля пользователя
+    """
+    current_user = await get_user_data(db=db, user_id=user_id)
+
+    try:
+        for field, value in user.model_dump().items():
+            setattr(current_user, field, value)
+
+        await db.commit()
+        await db.refresh(current_user)
+        return current_user
+
+    except SQLAlchemyError as e:
+        await db.rollback()
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в put_user_data: {error_msg}")
+        print(f"Параметры запроса: {user_id=}, {user.model_dump()}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Внутренняя ошибка сервера"
+        )
+
 
 #=======================================================================================================================
 #                                      Добавление, просмотр и удаление упражнений

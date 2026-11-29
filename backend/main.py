@@ -411,6 +411,23 @@ async def app_get_user_data(
     return schemas.UsersSchema.model_validate(result.to_dict())
 
 
+@app.put("/user/", tags=["User"], summary="Изменение данных пользователя")
+async def app_put_user_data(
+        user: schemas.UsersInSchema,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> schemas.UsersSchema:
+    """
+    Метод для изменения данных пользователя (полная замена профиля).
+
+    Тело запроса и ответ — как у POST /signup/profile/. Если профиль ещё не создан — 404.
+    """
+    logging.debug(f"{user=}\n{current_credentials_user.login}")
+    result = await crud.put_user_data(db=db, user_id=current_credentials_user.id, user=user)
+    logging.debug(f"{result=}")
+    return schemas.UsersSchema.model_validate(result.to_dict())
+
+
 @app.get("/user/trainingtemplates/", tags=["User"], summary="Получение всех шаблонов тренировок у пользователя")
 async def app_get_all_user_training_template(
         db: AsyncSession = Depends(get_db),
