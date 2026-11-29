@@ -52,7 +52,7 @@
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
-**Разрешено:** только `frontend/Slog/Slog/Core/` и `frontend/Slog/Slog/SlogTests/`.
+**Разрешено:** только `frontend/Slog/Slog/Core/` и `frontend/Slog/SlogTests/`.
 
 **Промпт:**
 
@@ -92,7 +92,7 @@
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
-**Разрешено:** только `frontend/Slog/Slog/Core/Models/` и `frontend/Slog/Slog/SlogTests/`.
+**Разрешено:** только `frontend/Slog/Slog/Core/Models/` и `frontend/Slog/SlogTests/`.
 
 **Промпт:**
 
