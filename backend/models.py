@@ -134,8 +134,8 @@ class Calendar(Base):
     time: Mapped[int] = mapped_column(default=0) # время тренировки. Вынести в отдельную таблицу
     sRPE: Mapped[int] = mapped_column(default=0) # session Rating of Perceived Exertion - сессионная оценка воспринимаемой нагрузки. Вынести в отдельную таблицу
     session_load: Mapped[int] = mapped_column(default=0) # измерение тренировки в единицах нагрузки. Рассчитается как sRPE x ((date_end-date_start) x 60). Вынести в отдельную таблицу
-    total_weight: Mapped[int] = mapped_column(default=0)  # суммарный вес за упражнение. Вынести в отдельную таблицу
-    max_weight: Mapped[int] = mapped_column(default=0)    # максимальный вес в подходе. Вынести в отдельную таблицу
+    total_weight: Mapped[float] = mapped_column(default=0)  # суммарный вес за упражнение. Вынести в отдельную таблицу
+    max_weight: Mapped[float] = mapped_column(default=0)    # максимальный вес в подходе. Вынести в отдельную таблицу
     total_reps: Mapped[int] = mapped_column(default=0)    # общее количество повторений. Вынести в отдельную таблицу
     sets_count: Mapped[int] = mapped_column(default=0)    # количество подходов. Вынести в отдельную таблицу
     training_details: Mapped[dict] = mapped_column(JSONB) # Думаю, что тут нужно хранить ещё и вес, который был поднят в рамках упражнения. А уже total_weigh считать проходя по каждому упражнению. Так проще

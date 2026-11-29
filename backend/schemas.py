@@ -97,7 +97,8 @@ class ExercisesSchema(BaseModel):
 
 class ExerciseDetails(BaseModel):
     approach_number: int = Field(gt=0)
-    weight: int = Field(gt=0)
+    # Дробные блины (2.5 кг) и упражнения с собственным весом (0)
+    weight: float = Field(ge=0)
     repetitions: int = Field(gt=0)
     rest: int = Field(gt=0)
 
@@ -125,8 +126,8 @@ class TrainingTemplateAllNameSchema(BaseModel):
 
 
 class ExerciseTemplateSchemaForCalendar(ExerciseTemplateSchema):
-    total_weight_exercise: int = Field(default=0, gt=0)
-    max_weight_exercise: int = Field(default=0, gt=0)
+    total_weight_exercise: float = Field(default=0, ge=0)
+    max_weight_exercise: float = Field(default=0, ge=0)
     total_reps_exercise: int = Field(default=0, gt=0)
     sets_count_exercise: int = Field(default=0, gt=0)
 
@@ -134,8 +135,8 @@ class ExerciseTemplateSchemaForCalendar(ExerciseTemplateSchema):
 class CalendarInSchema(BaseModel):
     sRPE: int = Field(default=0, ge=1, le=10)
     time: int = Field(gt=0)
-    total_weight: int = Field(default=0, gt=0)
-    max_weight: int = Field(default=0, gt=0)
+    total_weight: float = Field(default=0, ge=0)
+    max_weight: float = Field(default=0, ge=0)
     total_reps: int = Field(default=0, gt=0)
     sets_count: int = Field(default=0, gt=0)
     training_details: List[ExerciseTemplateSchemaForCalendar]
