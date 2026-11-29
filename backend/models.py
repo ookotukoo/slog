@@ -42,7 +42,7 @@ class Users(Base):
 
     id: Mapped[int] = mapped_column(ForeignKey("user_credentials.id", ondelete="CASCADE"), primary_key=True)
     name: Mapped[str] = mapped_column(String(50))
-    last_name: Mapped[str] = mapped_column(String(70))
+    last_name: Mapped[str | None] = mapped_column(String(70))
     weight: Mapped[int]
     height: Mapped[int]
     age: Mapped[datetime.date]
