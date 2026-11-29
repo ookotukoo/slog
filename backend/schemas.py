@@ -7,7 +7,12 @@ from .models import GenderEnum, UserRoleEnum
 
 class Token(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str
+
+
+class RefreshTokenInSchema(BaseModel):
+    refresh_token: str
 
 
 class TokenData(BaseModel):

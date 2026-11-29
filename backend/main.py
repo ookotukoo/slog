@@ -62,7 +62,8 @@ async def get_current_user(
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         login = payload.get("sub")
-        if login is None:
+        # Refresh-токен живёт дольше — нельзя давать им ходить в защищённые ручки
+        if login is None or payload.get("type") == "refresh":
             raise credentials_exception
         token_data = schemas.TokenData(login=login)
 
@@ -157,15 +158,48 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Устанавливаем срок действия токена
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    return create_token_pair(user.login)
 
-    # Создание токена
+
+def create_token_pair(login: str) -> schemas.Token:
     access_token = secure.create_access_token(
-        data={"sub": user.login}, expires_delta=access_token_expires
+        data={"sub": login}, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
+    refresh_token = secure.create_access_token(
+        data={"sub": login, "type": "refresh"}, expires_delta=timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    )
+    return schemas.Token(access_token=access_token, refresh_token=refresh_token, token_type="bearer")
 
-    return schemas.Token(access_token=access_token, token_type="bearer")
+
+@app.post("/refresh/", tags=["Sign In"], summary="Обновление токенов")
+async def refresh(
+        body: schemas.RefreshTokenInSchema,
+        db: AsyncSession = Depends(get_db)
+) -> schemas.Token:
+    """
+    Обмен refresh-токена на новую пару токенов.
+
+    Тело запроса:
+    - **refresh_token**: refresh-токен, полученный при авторизации или предыдущем обновлении.
+
+    Возвращает новые **access_token**, **refresh_token** и **token_type**.
+    При невалидном или истёкшем refresh-токене — 401.
+    """
+    invalid_refresh = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid refresh token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(body.refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except InvalidTokenError:
+        raise invalid_refresh
+
+    login = payload.get("sub")
+    if payload.get("type") != "refresh" or login is None or await crud.get_user(db, login=login) is None:
+        raise invalid_refresh
+
+    return create_token_pair(login)
 
 
 #=======================================================================================================================
