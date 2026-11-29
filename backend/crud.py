@@ -505,7 +505,8 @@ async def get_exercise(user_id: int, db: AsyncSession, exercise_id: int) -> mode
     Функция, которая получает id и возвращает упражнение
     """
     try:
-        result = await db.execute(select(models.Exercises).where(models.Exercises.created_by == user_id, models.Exercises.id == exercise_id))
+        result = await db.execute(select(models.Exercises).where(
+            ((models.Exercises.created_by == user_id) | (models.Exercises.is_global == True)) & (models.Exercises.id == exercise_id)))
         result = result.scalar()
 
         if result is None:
