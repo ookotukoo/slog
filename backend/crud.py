@@ -1075,7 +1075,7 @@ async def get_muscle_map(
         exercises_set = set()
 
         for day in result_training_days:
-            for exercise in day.training_details["details"]:
+            for exercise in day.training_details:
                 exercises_set.add(exercise["exercise_id"])
 
         # Получаем из БД все упражнения с доп инфой (интересует мышечные группы и их коэффициенты)
@@ -1094,7 +1094,7 @@ async def get_muscle_map(
         # Тут мы берем в цикл каждый день тренировочный
         for day in result_training_days:
             # тут мы в цикл берем каждое упражнение + подходы
-            for exercise in day.training_details["details"]:
+            for exercise in day.training_details:
                 # Тут мы берем каждую группу мышц из упражнения и начинаем считать и добавлять в итоговый словарь
                 for muscle_group in dict_exercises[exercise["exercise_id"]]["muscle_group_in_exercise"]:
                     if muscle_group["id"] not in result:

@@ -844,6 +844,7 @@ async def app_get_analytics_musclemap(
     - **name**: наименование мышечной группы;
     - **user_id**: коэффициент использования мышечной группы в течение недели;
 
+    Цвета на 1 группу мышц: 0–5 подходов — серый, 5–10 — синий, 10–20 — зелёный, >20 — красный
     """
     logging.debug(f"{current_credentials_user.login=}")
     result = await crud.get_muscle_map(start_date=date.today(), end_date=date.today() - timedelta(days=7), user_id=current_credentials_user.id, db=db)

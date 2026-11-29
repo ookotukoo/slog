@@ -1,10 +1,21 @@
-# Виртуальные окружения
-.venv/
+# macOS
+.DS_Store
 
-# Кэш и скомпилированные файлы Python
+# Xcode
+frontend/Slog/build/
+frontend/Slog/DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# OS / editors
+*.swp
+.history/
+
+# Python
 __pycache__/
-
-# Переменные окружения и секреты
+*.py[cod]
+.venv/
+venv/
 .env
 
 # Настройки IDE
