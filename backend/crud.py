@@ -867,6 +867,29 @@ async def get_training(date: date, user_id: int, db: AsyncSession) -> list[model
             detail="Внутренняя ошибка сервера"
         )
 
+async def get_trainings_in_range(date_from: date, date_to: date, user_id: int, db: AsyncSession) -> list[models.Calendar] | Exception:
+    """
+    Получение тренировок за период (границы включительные)
+    """
+    try:
+        db_result = await db.execute(select(models.Calendar).where(
+            (models.Calendar.date >= date_from) &
+            (models.Calendar.date <= date_to) &
+            (models.Calendar.user_id == user_id))
+            .order_by(models.Calendar.date, models.Calendar.id))
+        return db_result.scalars().all()
+
+    except SQLAlchemyError as e:
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в get_trainings_in_range: {error_msg}")
+        print(f"Параметры запроса: {date_from=}, {date_to=}, {user_id=}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Внутренняя ошибка сервера"
+        )
+
 async def put_training(date: date,
                        id: int,
                        user_id: int,

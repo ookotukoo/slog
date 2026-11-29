@@ -677,6 +677,30 @@ async def app_post_calendar_date(
     return result
 
 
+@app.get("/calendar/", tags=["Calendar"], summary="Получение тренировок за период")
+async def app_get_calendar_range(
+        date_from: date,
+        date_to: date,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> list[schemas.CalendarOutSchema]:
+    """
+    Метод для получения всех тренировок за период (например, для месячного календаря).
+
+    Query параметры:
+    - **date_from**: начало периода (включительно);
+    - **date_to**: конец периода (включительно).
+
+    Возвращает список тренировок, отсортированный по date и id. Если тренировок нет — пустой список.
+    """
+    if date_from > date_to:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail="date_from должна быть не позже date_to.")
+    logging.debug(f"{date_from=}\n{date_to=}\n{current_credentials_user.login}")
+    result = await crud.get_trainings_in_range(date_from=date_from, date_to=date_to, user_id=current_credentials_user.id, db=db)
+    return [schemas.CalendarOutSchema.model_validate(i.to_dict()) for i in result]
+
+
 @app.get("/calendar/{date}/", tags=["Calendar"], summary="Получение всех тренировок в конкретный день")
 async def app_get_calendar_date(
         date: date,
