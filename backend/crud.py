@@ -1123,14 +1123,15 @@ async def get_muscle_map(
 async def get_acwr(
         user_id: int,
         db: AsyncSession
-) -> int | Exception:
+) -> float | Exception:
     """
     Получение Acute:Chronic Workload Ratio, соотношение острой и хронической нагрузки (сравнение средней нагрузки за 7 дней и 28 дней)
     """
     try:
         end_date = date.today() - timedelta(days=1)
-        middle_date = end_date - timedelta(days=7)
-        start_date = end_date - timedelta(days=28)
+        # Границы включительные: ровно 7 и 28 дней, заканчивая вчерашним
+        middle_date = end_date - timedelta(days=6)
+        start_date = end_date - timedelta(days=27)
         print(start_date)
         print(middle_date)
         print(end_date)
@@ -1142,7 +1143,8 @@ async def get_acwr(
             (models.Calendar.user_id == user_id)))
         chronic_workload_db_result = chronic_workload_db_result.scalar_one()
 
-        if chronic_workload_db_result == 0:
+        # SUM по пустой выборке возвращает NULL
+        if not chronic_workload_db_result:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                                 detail="У вас не было тренировок за последний месяц.")
 
@@ -1151,9 +1153,10 @@ async def get_acwr(
             (models.Calendar.date <= end_date) &
             (models.Calendar.date >= middle_date) &
             (models.Calendar.user_id == user_id)))
-        acute_workload_db_result = acute_workload_db_result.scalar_one()
+        acute_workload_db_result = acute_workload_db_result.scalar_one() or 0
 
-        return round(acute_workload_db_result/chronic_workload_db_result, 1)
+        # Хроническая нагрузка — средняя за неделю из 28 дней, иначе норма была бы ≈ 0.25 вместо ≈ 1.0
+        return round(acute_workload_db_result / (chronic_workload_db_result / 4), 1)
 
     except SQLAlchemyError as e:
         error_msg = str(e)

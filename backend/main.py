@@ -856,7 +856,7 @@ async def app_get_analytics_musclemap(
 async def app_get_acwr(
         db: AsyncSession = Depends(get_db),
         current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
-) -> int:
+) -> float:
     """
     Метод для получения отношение острой (последние 7 дней) к хронической (последние 28 дней) нагрузки (ACWR светофор).
 
