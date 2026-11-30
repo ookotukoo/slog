@@ -30,7 +30,7 @@ Slog/
     └── Slog/                   # Xcode-проект — РАБОТАЕМ ТОЛЬКО ЗДЕСЬ
         ├── Slog.xcodeproj      # создан вручную в Xcode, не перегенерировать
         ├── Slog/               # исходники
-        │   ├── App/
+        │   ├── App/            # SlogApp.swift — точка входа
         │   ├── Core/
         │   │   ├── Config/
         │   │   ├── Networking/
@@ -39,8 +39,7 @@ Slog/
         │   │   └── UI/
         │   ├── Features/
         │   ├── Resources/
-        │   ├── Assets.xcassets
-        │   └── SlogApp.swift
+        │   └── Assets.xcassets
         ├── SlogTests/          # unit-тесты
         └── SlogUITests/        # UI-тесты (не используем, не трогаем)
 ```

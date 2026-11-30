@@ -224,6 +224,54 @@
 
 >В конце — changelog по §8 AGENTS.md.
 
+ 
+### Task 3.1 — Доработка
+
+**Промпт:**
+
+> Прочитай `AGENTS.md`, `frontend/DECISIONS.md`, `frontend/API_CONTRACT.md`.
+Не читай backend.
+
+>Мини-задача к Task 3: разделить регистрацию на 2-шаговый онбординг.
+Разрешено менять только `frontend/Slog/Slog/Features/Auth/` и
+`frontend/Slog/SlogTests/AuthTests.swift`.
+
+>Что сделать:
+>
+>1. `RegisterView` разбить на два экрана:
+>   - `CredentialsView` (или оставить имя `RegisterView`) — логин, пароль,
+     подтверждение пароля. Кнопка «Продолжить» → POST /signup/ →
+     сохранить токен → переход на ProfileSetupView.
+>   - `ProfileSetupView` — имя, фамилия, вес, рост, дата рождения, пол.
+     Кнопка «Готово» → POST /signup/profile/ → session.state = .authenticated.
+>   - Если пользователь прервал регистрацию (учётка создана, профиль нет) —
+     при следующем входе с тем же паролем `AuthSession` уже обрабатывает
+     это (см. текущий код). Оставь эту логику, но после логина показывай
+     сразу `ProfileSetupView`, а не общий `RegisterView`.
+>
+>2. Навигация — через `NavigationStack` внутри `RegisterFlow`, не глобальный.
+>
+>3. `AuthService.register` — разбить на два метода (если ещё не разбито):
+>   - `signUpCredentials(login:password:) async throws -> Token` → POST /signup/.
+>   - `createProfile(_ profile: UserProfileInput) async throws -> UserProfile` →
+     POST /signup/profile/ (уже есть как `createProfile`).
+>
+>4. `AuthValidator` — отдельные правила для credentials (логин/пароль)
+   и для profile (имя/фамилия/вес/рост/дата/пол) по контракту.
+>
+>5. Тесты:
+>   - Полный онбординг: credentials → profile → authenticated.
+>   - Прерывание после credentials: повторный запуск → сразу ProfileSetupView.
+>   - Валидация каждого экрана отдельно.
+>   - Ошибка на POST /signup/profile/ → остаёмся на ProfileSetupView с ошибкой.
+
+>Чего НЕ делать:
+>- Не трогать LoginView (вход — отдельный flow).
+>- Не трогать AuthSession.State.
+>- Не менять модели.
+
+>Проверка: сборка + тесты exit 0.
+
 ---
 
 ## Task 4 — Каркас приложения + навигация + дизайн-система
