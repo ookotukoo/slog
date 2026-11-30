@@ -15,6 +15,10 @@
   локально для UX, отправляет в теле (бэк пересчитывает), после ответа
   показывает серверные значения.
 - `sRPE` — вводит пользователь, отправляется как есть.
+- Все сетевые типы (`APIClient`, `AuthRefresher`, `KeychainStore`,
+  `TokenStorage`) — `actor` или явный `nonisolated`.
+- `Core/Networking/HTTPTransport.swift` — отдельный слой поверх URLSession
+  для тестирования через `URLProtocol`. Не объединять обратно в `APIClient`.
 
 ## 2026-11-30 — Task 2 (закрытие)
 
@@ -29,3 +33,33 @@
 - `RefreshEndpoint.Response` и `RefreshEndpoint.Body` удалены.
   Везде используется `Token` и `RefreshTokenInput` соответственно.
 - UI-тест-таргет `SlogUITests` не используем, в схеме `Slog` не участвует.
+- Маппинг Swift-моделей к Pydantic-схемам (для будущих сессий, чтобы
+  агент не искал `CalendarInSchema` в Swift-коде):
+  
+  | Swift | Backend |
+  |---|---|
+  | `Token` | `Token` |
+  | `RefreshTokenInput` | `RefreshTokenInSchema` |
+  | `UserCredentialsInput` | `UserCredentialsInSchema` |
+  | `UserCredentials` | `UserCredentialsOutSchema` |
+  | `UserProfileInput` | `UsersInSchema` |
+  | `UserProfile` | `UsersSchema` |
+  | `ExerciseType` / `ExerciseTypeInput` | `TypeOfExercises*` |
+  | `MuscleGroup` / `MuscleGroupInput` | `MuscleGroup*` |
+  | `MuscleGroupCoefficient` | `MuscleGroupCoefSchema` |
+  | `Exercise` / `ExerciseInput` | `Exercises*` |
+  | `ExerciseSet` | `ExerciseDetails` |
+  | `TemplateExercise` | `ExerciseTemplateSchema` |
+  | `TrainingTemplate` / `TrainingTemplateInput` | `TrainingTemplate*` |
+  | `TrainingTemplateSummary` | `TrainingTemplateAllNameSchema` |
+  | `TrainingExercise` | `ExerciseTemplateSchemaForCalendar` |
+  | `Training` / `TrainingInput` | `CalendarOutSchema` / `CalendarInSchema` |
+  | `TrainingWithProgress` | `CalendarOutWithProgressSchema` |
+  | `E1RMRecord` | `E1RMSchema` |
+
+- `UserProfile.age` в Swift называется `birthDate` (в JSON ключ остаётся `age`).
+  Это дата рождения, не число.
+- `last_name` при encode всегда отправляется явно (как `null`, если пусто) —
+  `PUT /user/` полностью заменяет профиль.
+- Микросекунды в `created_at` теряются при re-encode (Date хранит только
+  миллисекунды). Не критично — клиент `created_at` только читает.

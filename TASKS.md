@@ -150,28 +150,79 @@
 
 **Промпт:**
 
-> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>- Прочитай `AGENTS.md`, `frontend/DECISIONS.md` и `frontend/API_CONTRACT.md`.
+>- Не читай backend.
+
+>Реализуй Auth end-to-end. Разрешено создавать/менять:
+>- `frontend/Slog/Slog/Features/Auth/` (вся папка)
+>- `frontend/Slog/Slog/App/SlogApp.swift`
+>- `frontend/Slog/SlogTests/AuthTests.swift`
+
+>Требования:
 >
-> Реализуй Auth end-to-end:
-> - `AuthService` (протокол + live через `APIClient`): login, register,
->   refresh, logout по контракту.
-> - `AuthSession` (`@Observable @MainActor`): `state: .checking /
->   .authenticated(User) / .unauthenticated`, `signIn`, `signUp`, `signOut`.
->   При старте читает токены из `TokenStorage`; если access валиден — грузит профиль.
-> - `LoginView`, `RegisterView`: валидация по контракту, инлайн-ошибки,
->   `disable` при загрузке, `.textContentType(.username/.password/.newPassword)`,
->   переключатель видимости пароля.
-> - `SlogApp.swift`: `switch session.state` → `ProgressView` /
->   `PlaceholderHomeView` (заглушка) / `LoginView`.
-> - Строки на русском inline.
->
-> Unit-тесты: `AuthSession` state transitions на стабах сервиса
-> (login success, login invalid, refresh fail → signOut).
->
-> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
->
-> Ручная проверка: человек запускает бэкенд локально, вводит реальные
-> креды в симуляторе, видит заглушку home после логина, выходит.
+>1. `AuthService` (протокол + live через `APIClient`):
+>   - `login(credentials:) async throws -> Token` → `POST` логина по контракту.
+>   - `register(credentials:) async throws -> Token` → регистрация по контракту.
+>   - `refresh(refreshToken:) async throws -> Token` → refresh.
+>   - `logout() async throws` → logout, если есть в контракте.
+>   - `loadProfile() async throws -> UserProfile` → для восстановления сессии
+     после старта (если эндпоинт есть в контракте).
+
+>2. `AuthSession` (`@Observable @MainActor final class`):
+>   - `enum State { case checking, authenticated(UserProfile), unauthenticated }`
+>   - `var state: State`
+>   - `private(set) var currentUser: UserProfile?`
+>   - `func signIn(login: String, password: String) async`
+>   - `func signUp(login: String, password: String) async` — если регистрация
+     требует только эти поля по контракту; если больше — уточни в changelog.
+>   - `func signOut() async`
+>   - При инициализации: `state = .checking`, читает токены из `TokenStorage`,
+     если есть валидный access — вызывает `loadProfile()`, ставит
+     `.authenticated(user)` или `.unauthenticated` при ошибке.
+
+>3. `SignOutHandling` (протокол) — реализуется `AuthSession` и подключается
+   к `AuthRefresher` из Task 1. При провале refresh в `AuthRefresher`
+   вызывает `signOut()` на `AuthSession`.
+
+>4. Views в `Features/Auth/`:
+>   - `LoginView` — поля «Логин», «Пароль» (SecureField с кнопкой
+     показать/скрыть), кнопка «Войти» (disabled при пустых полях или loading),
+     ссылка «Зарегистрироваться» (переход на RegisterView через NavigationStack).
+>   - `RegisterView` — поля по контракту регистрации (как минимум логин+пароль,
+     остальное — если есть в контракте). Валидация на клиенте по тем же
+     правилам, что в контракте.
+>   - `.textContentType(.username)` для логина, `.newPassword` для регистрации,
+     `.password` для входа.
+>   - Инлайн-ошибки под полями: русские сообщения inline.
+>   - Haptic при успешном входе и при ошибке.
+
+>5. `SlogApp.swift`:
+>   - `@State private var session = AuthSession(...)`
+>   - `switch session.state`:
+>     - `.checking` → `ProgressView("Загрузка…")`
+>     - `.unauthenticated` → `LoginView(session: session)`
+>     - `.authenticated(let user)` → `Text("Привет, \(user.name)")` +
+       кнопка «Выйти» (плейсхолдер до Task 4).
+
+>6. Unit-тесты в `SlogTests/AuthTests.swift`:
+>   - `AuthSession` state transitions на стабе `AuthService`:
+>     - успешный signIn → `.authenticated`
+>     - неверный пароль → `.unauthenticated`, ошибка
+>     - refresh fail в `AuthRefresher` → `AuthSession.signOut()` → `.unauthenticated`
+>     - signOut → `.unauthenticated`, токены удалены из `TokenStorage`
+>   - `AuthService` декодирование ответов (успешный login → Token).
+
+>Чего НЕ делать:
+>- Не создавать `MainTabView` или `Features/Shell/` — это Task 4.
+>- Не трогать модели в `Core/Models/`.
+>- Не менять `APIClient` и `AuthRefresher` (готовы).
+>- Не трогать `Core/Networking/`.
+
+>Проверка: `cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' build` exit 0,
+затем `xcodebuild test` exit 0. Никаких новых warnings.
+
+>В конце — changelog по §8 AGENTS.md.
 
 ---
 
