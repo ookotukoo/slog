@@ -96,22 +96,48 @@
 
 **Промпт:**
 
-> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
->
-> Для каждого DTO из раздела 4 контракта создай Swift-модель под
-> `Core/Models/<Area>/`:
-> - `struct`, `Codable`, `Sendable`, `Equatable`, `Identifiable` где уместно.
-> - Для enum'ов — обязательно `case unknown(String)` fallback.
-> - Для дат — кастомный `init(from:)` через общий декодер.
-> - Вложенные структуры `training_details`, `muscle_group_in_exercise`,
->   `TrainingTemplate.details` — типизированные `struct` по контракту,
->   никаких `[String: Any]`.
-> - `Core/Models/JSONCoding.swift` с настроенными `JSONDecoder`/`JSONEncoder`.
->
-> Unit-тест на каждую модель: реалистичная JSON-фикстура, decode → encode →
-> сравнение. `SlogTests/ModelsTests.swift`.
->
-> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+> Прочитай `AGENTS.md`, `frontend/DECISIONS.md` и `frontend/API_CONTRACT.md`.
+> Не читай backend.
+
+>Для каждого DTO из раздела 4 `API_CONTRACT.md` создай Swift-модель
+под `frontend/Slog/Slog/Core/Models/<Area>/`. Разрешено создавать/менять
+только файлы в этой папке и `frontend/Slog/SlogTests/ModelsTests.swift`.
+
+>Требования:
+>- Все модели — `nonisolated struct`, `Codable`, `Sendable`, `Equatable`,
+  `Identifiable` где уместно. Явно указывать `nonisolated` — даже если
+  в проекте `SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated`, требование
+  явное, чтобы не зависеть от настроек таргета.
+>- Для всех enum'ов из контракта — обязательный `case unknown(String)` fallback,
+  реализованный через кастомный `init(from:)` (декодирует известное значение
+  или кладёт rawValue в `.unknown`). При кодировании `.unknown` возвращает
+  свой rawValue.
+>- Для дат — кастомный `init(from:)` через общий декодер из `JSONCoding.swift`,
+  ISO-8601 с fallback на ISO-8601 без долей секунды.
+>- Вложенные структуры `training_details`, `muscle_group_in_exercise`,
+  `TrainingTemplate.details` — типизированные `struct` строго по контракту.
+  Никаких `[String: Any]`, никаких `[String: String]` вместо структуры.
+>- Прочитай существующий `Core/Models/JSONCoding.swift` (создан в Task 1).
+  Если в нём не хватает настроек под контракт — дополни, но не пересоздавай
+  с нуля (на него уже опирается `APIClient`).
+>- Unit-тест на каждую модель в `frontend/Slog/SlogTests/ModelsTests.swift`:
+  реалистичная JSON-фикстура (с snake_case, ISO-8601-датами, всеми enum'ами),
+  decode → encode → сравнение с ожидаемым JSON. Отдельно — тест на `.unknown`
+  fallback для каждого enum'а (подсунуть несуществующее значение, проверить,
+  что модель декодировалась без ошибки).
+
+>Чего НЕ делать:
+>- Не создавать расчётные поля как вычисляемые на фронте (в модели они просто
+  хранятся, как приходят с сервера).
+>- Не добавлять модели, которых нет в контракте (даже если «наверное понадобятся»).
+>- Не лезть в `Core/Networking/`, `Core/Storage/`, `Features/`.
+
+>Проверка: `cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build` exit 0,
+затем `xcodebuild test` exit 0. Никаких новых warnings.
+
+>В конце — changelog по §8 `AGENTS.md`: файлы, тесты, открытые вопросы,
+нужна ли ручка, которой нет.
 
 ---
 
