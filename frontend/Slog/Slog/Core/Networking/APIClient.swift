@@ -39,21 +39,14 @@ actor APIClient {
     }
 }
 
-/// `POST /refresh/` (контракт, п. 2.3). Полноценная модель `Token` появится в Task 2.
+/// `POST /refresh/` (контракт, п. 2.3).
 private nonisolated struct RefreshEndpoint: Endpoint {
-    struct Body: Encodable, Sendable {
-        let refreshToken: String
-    }
-
-    struct Response: Decodable, Sendable {
-        let accessToken: String
-        let refreshToken: String
-    }
+    typealias Response = Token
 
     let refreshToken: String
 
     var method: HTTPMethod { .post }
     var path: String { "/refresh/" }
-    var body: RequestBody? { .json(Body(refreshToken: refreshToken)) }
+    var body: RequestBody? { .json(RefreshTokenInput(refreshToken: refreshToken)) }
     var requiresAuth: Bool { false }
 }

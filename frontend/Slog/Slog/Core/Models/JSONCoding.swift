@@ -34,6 +34,37 @@ nonisolated enum JSONCoding {
         return encoder
     }
 
+    /// Формат даты в контракте: `date` (`YYYY-MM-DD`) или `date-time` (ISO-8601 без таймзоны).
+    enum DateFormat: Sendable {
+        case day
+        case dateTime
+    }
+
+    /// Модели декодируют даты сами, чтобы не зависеть от `dateDecodingStrategy` конкретного декодера.
+    static func decodeDate<Key: CodingKey>(
+        _ container: KeyedDecodingContainer<Key>,
+        forKey key: Key
+    ) throws -> Date {
+        let raw = try container.decode(String.self, forKey: key)
+        guard let date = parseDate(raw) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: key,
+                in: container,
+                debugDescription: "Неподдерживаемый формат даты: \(raw)"
+            )
+        }
+        return date
+    }
+
+    static func string(from date: Date, format: DateFormat) -> String {
+        switch format {
+        case .day:
+            return dayFormatter.string(from: date)
+        case .dateTime:
+            return dateTimeFormatter.string(from: date)
+        }
+    }
+
     static let keysKeptAsIs: Set<String> = ["sRPE"]
 
     static func snakeCased(_ key: String) -> String {
@@ -75,6 +106,9 @@ nonisolated enum JSONCoding {
     ].map(makeFormatter)
 
     private static let dayFormatter = makeFormatter("yyyy-MM-dd")
+
+    // DateFormatter хранит доли секунды с точностью до миллисекунд: микросекунды сервера теряются.
+    private static let dateTimeFormatter = makeFormatter("yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
 
     private static func makeFormatter(_ format: String) -> DateFormatter {
         let formatter = DateFormatter()
