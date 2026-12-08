@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @Observable
 @MainActor
@@ -46,16 +47,30 @@ final class CalendarVM {
             apply(cached)
             return
         }
-        await fetch(month: displayedMonth, showsLoading: true)
+        await fetch(month: displayedMonth, mode: .initial)
     }
 
     /// Pull-to-refresh: всегда идёт в сеть, кэш месяца перезаписывается.
     func refresh() async {
-        await fetch(month: displayedMonth, showsLoading: !hasContent)
+        await fetch(month: displayedMonth, mode: hasContent ? .userRefresh : .initial)
     }
 
     func retry() async {
-        await fetch(month: displayedMonth, showsLoading: true)
+        await fetch(month: displayedMonth, mode: .initial)
+    }
+
+    /// Тихое обновление при возврате на экран (например, после удаления тренировки в DayDetail):
+    /// отрисованная сетка не прячется, ошибка пользователю не показывается.
+    func refreshCurrentMonth() async {
+        switch state {
+        // В `.empty` сетка тоже отрисована; `load()` вернул бы устаревший кэш без запроса.
+        case .loaded, .empty:
+            await fetch(month: displayedMonth, mode: .silent)
+        // `.loading` на появлении означает, что прошлую загрузку отменил уход с экрана (.task отменяется):
+        // без повтора сетка зависнет в индикаторе.
+        case .idle, .loading, .error:
+            await load()
+        }
     }
 
     func loadNextMonth() async {
@@ -91,8 +106,17 @@ final class CalendarVM {
         await load()
     }
 
-    private func fetch(month: Date, showsLoading: Bool) async {
-        if showsLoading {
+    private enum FetchMode {
+        /// Полноэкранная загрузка: `.loading`, ошибка → `.error`.
+        case initial
+        /// Pull-to-refresh поверх данных: ошибка → alert.
+        case userRefresh
+        /// Фоновое обновление: ошибка только в лог.
+        case silent
+    }
+
+    private func fetch(month: Date, mode: FetchMode) async {
+        if mode == .initial {
             countsByDay = [:]
             state = .loading
         }
@@ -108,10 +132,13 @@ final class CalendarVM {
         } catch {
             guard month == displayedMonth else { return }
             let appError = error as? AppError ?? .unknown
-            if showsLoading {
+            switch mode {
+            case .initial:
                 state = .error(appError)
-            } else {
+            case .userRefresh:
                 refreshError = appError
+            case .silent:
+                Logger.network.info("Фоновое обновление календаря не удалось: \(appError.message, privacy: .public)")
             }
         }
     }

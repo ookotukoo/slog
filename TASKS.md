@@ -537,6 +537,61 @@ exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 удалением (если DELETE нет в контракте — стоп, следуй §5.7), что
 проверить в симуляторе.
 
+
+## Task 6.1 — Mini-session
+
+>Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
+>Не читай backend.
+>
+>Мини-задача к Task 6: убрать рассинхрон точки в календаре после удаления
+тренировки. Разрешено менять только:
+>- frontend/Slog/Slog/Features/Calendar/CalendarView.swift
+>- frontend/Slog/Slog/Features/Calendar/CalendarVM.swift
+>- frontend/Slog/SlogTests/CalendarTests.swift (дополнить)
+>
+>Что сделать:
+>
+>1. В CalendarVM добавь метод:
+>   func refreshCurrentMonth() async
+>   Он загружает данные для текущего displayedMonth, но:
+>   - НЕ переключает state в .loading, если данные уже loaded;
+>   - при успехе обновляет кэш и список;
+>   - при ошибке молча оставляет старые данные (не показывать error state,
+     если сетка уже отрисована; ошибку игнорировать или логировать,
+     но не выводить пользователю);
+>   - если state = .empty или .error — ведёт себя как обычная load().
+>
+>2. В CalendarView добавь .onAppear (или .task, если вьюха уже использует
+   .task для первого load — тогда второй способ):
+>   - при появлении экрана (включая возврат с DayDetail через Back)
+     вызывай Task { await vm.refreshCurrentMonth() }
+>   - не блокируй UI, не показывай индикатор, не дёргай pull-to-refresh.
+>
+>3. Убедись, что при возврате на CalendarView пользователь НЕ видит
+   мигания сетки или ProgressView. Сетка должна оставаться на месте,
+   данные тихо обновляться.
+>
+>4. Тест в CalendarTests.swift:
+>   - После удаления тренировки через DayDetail (симулируй через
+     мок сервиса) при возврате refreshCurrentMonth() обновляет данные
+     и точка исчезает.
+>   - При ошибке refresh данные остаются на экране, state не меняется
+     на .error.
+>
+>Чего НЕ делать:
+>- Не вводить NotificationCenter, Combine-подписки, делегаты между
+  экранами. Только refreshCurrentMonth + onAppear.
+>- Не менять DayDetailView, DayDetailVM, TrainingDetailView.
+>- Не трогать другие фичи, Core, Auth, MainTabView.
+>
+>Проверка: cd frontend/Slog && xcodebuild -project Slog.xcodeproj
+-scheme Slog -destination 'platform=iOS Simulator,name=iPhone 17' build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+>
+>В конце — changelog: как реализовал refreshCurrentMonth, какие edge
+cases учтены (ошибка refresh, state .empty, state .error), что проверить
+в симуляторе.
+
 ---
 
 ## Task 7a — Training Session (свободная тренировка)

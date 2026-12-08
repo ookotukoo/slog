@@ -128,6 +128,90 @@ struct CalendarVMTests {
         #expect(!vm.isToday(day(2026, 12, 16)))
     }
 
+    @Test func refreshCurrentMonthAfterDeletionRemovesDot() async {
+        let kept = Training.fixture(id: 1, date: day(2026, 12, 3))
+        let deleted = Training.fixture(id: 2, date: day(2026, 12, 7))
+        // Второй ответ — состояние сервера после удаления тренировки в DayDetail.
+        let service = StubCalendarService(results: [.success([kept, deleted]), .success([kept])])
+        let vm = makeVM(service: service)
+        await vm.load()
+        #expect(vm.trainingCount(for: day(2026, 12, 7)) == 1)
+
+        await vm.refreshCurrentMonth()
+
+        #expect(vm.state == .loaded([kept]))
+        #expect(vm.trainingCount(for: day(2026, 12, 7)) == 0)
+        #expect(vm.trainingCount(for: day(2026, 12, 3)) == 1)
+        #expect(await service.requests.count == 2)
+    }
+
+    @Test func refreshCurrentMonthUpdatesCache() async {
+        let kept = Training.fixture(id: 1, date: day(2026, 12, 3))
+        let deleted = Training.fixture(id: 2, date: day(2026, 12, 7))
+        let service = StubCalendarService(results: [.success([kept, deleted]), .success([kept]), .success([])])
+        let vm = makeVM(service: service)
+        await vm.load()
+        await vm.refreshCurrentMonth()
+
+        await vm.loadNextMonth()
+        await vm.loadPreviousMonth()
+
+        // Возврат к декабрю идёт из кэша — и кэш уже без удалённой тренировки.
+        #expect(vm.state == .loaded([kept]))
+        #expect(vm.trainingCount(for: day(2026, 12, 7)) == 0)
+        #expect(await service.requests.count == 3)
+    }
+
+    @Test func refreshCurrentMonthFailureKeepsDataSilently() async {
+        let trainings = [Training.fixture(id: 1, date: day(2026, 12, 3))]
+        let service = StubCalendarService(results: [.success(trainings), .failure(.network)])
+        let vm = makeVM(service: service)
+        await vm.load()
+
+        await vm.refreshCurrentMonth()
+
+        #expect(vm.state == .loaded(trainings))
+        #expect(vm.trainingCount(for: day(2026, 12, 3)) == 1)
+        #expect(vm.refreshError == nil)
+    }
+
+    @Test func refreshCurrentMonthFromEmptyGoesToNetwork() async {
+        let created = [Training.fixture(id: 1, date: day(2026, 12, 3))]
+        let service = StubCalendarService(results: [.success([]), .success(created)])
+        let vm = makeVM(service: service)
+        await vm.load()
+        #expect(vm.state == .empty)
+
+        await vm.refreshCurrentMonth()
+
+        #expect(vm.state == .loaded(created))
+        #expect(await service.requests.count == 2)
+    }
+
+    @Test func refreshCurrentMonthFromErrorLoadsLikeLoad() async {
+        let trainings = [Training.fixture(id: 1, date: day(2026, 12, 3))]
+        let service = StubCalendarService(results: [.failure(.network), .success(trainings)])
+        let vm = makeVM(service: service)
+        await vm.load()
+        #expect(vm.state == .error(.network))
+
+        await vm.refreshCurrentMonth()
+
+        #expect(vm.state == .loaded(trainings))
+    }
+
+    @Test func refreshCurrentMonthFromErrorFailureShowsError() async {
+        let service = StubCalendarService(results: [.failure(.network), .failure(.server(""))])
+        let vm = makeVM(service: service)
+        await vm.load()
+
+        await vm.refreshCurrentMonth()
+
+        // Сетки нет — молчать нечего, как и у обычной load().
+        #expect(vm.state == .error(.server("")))
+        #expect(vm.refreshError == nil)
+    }
+
     private func makeVM(service: StubCalendarService, now: Date? = nil) -> CalendarVM {
         let current = now ?? day(2026, 12, 15)
         return CalendarVM(service: service, calendar: Self.calendar, now: { current })

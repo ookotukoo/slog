@@ -21,8 +21,13 @@ struct CalendarView: View {
         }
         .navigationTitle("Календарь")
         .navigationBarTitleDisplayMode(.inline)
+        // .task срабатывает при каждом появлении экрана, в т.ч. при возврате из DayDetail по Back.
         .task {
-            guard vm == nil, let apiClient else { return }
+            if let vm {
+                await vm.refreshCurrentMonth()
+                return
+            }
+            guard let apiClient else { return }
             let model = CalendarVM(service: LiveCalendarService(client: apiClient))
             vm = model
             await model.load()
