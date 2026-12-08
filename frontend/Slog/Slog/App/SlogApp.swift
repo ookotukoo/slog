@@ -28,18 +28,8 @@ private struct RootView: View {
                 ProgressView("Загрузка…")
             case .unauthenticated:
                 LoginView(session: session)
-            case .authenticated(let user):
-                // Плейсхолдер до Task 4 (MainTabView).
-                VStack(spacing: 24) {
-                    Text("Привет, \(user.name)")
-                        .font(.title.bold())
-                    Button("Выйти", role: .destructive) {
-                        Task { await session.signOut() }
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                }
-                .padding()
+            case .authenticated:
+                MainTabView(session: session)
             }
         }
         // Только вход/регистрация: восстановление сессии при запуске (`.checking` →) без вибрации.
