@@ -30,6 +30,7 @@ private struct RootView: View {
                 LoginView(session: session)
             case .authenticated:
                 MainTabView(session: session)
+                    .environment(\.apiClient, session.apiClient)
             }
         }
         // Только вход/регистрация: восстановление сессии при запуске (`.checking` →) без вибрации.

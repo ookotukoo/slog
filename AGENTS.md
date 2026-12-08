@@ -145,6 +145,14 @@ Slog/
   `Identifiable` где уместно.
 - **APIClient** (`Core/Networking/APIClient.swift`) — единственная точка HTTP. Actor.
 
+### Инъекция зависимостей
+
+- `APIClient` инжектится через `@Environment(\.apiClient)` на уровне
+- `SlogApp` (в `.authenticated`-ветке). Все фичи читают client из
+environment через `@Environment(\.apiClient) private var apiClient`.
+НИКОГДА не создавать свой `APIClient()` внутри фичи — это создаст
+второй `AuthRefresher`, и signOut при провале refresh не сработает.
+
 ### Состояние экрана
 
 ```swift

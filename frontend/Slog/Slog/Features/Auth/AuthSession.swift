@@ -24,6 +24,10 @@ final class AuthSession {
     /// Восстановление сессии, запущенное в `init`; тесты дожидаются его через `value`.
     @ObservationIgnored private(set) var restoration: Task<Void, Never>?
 
+    /// Единый клиент приложения: фичи получают его через `@Environment(\.apiClient)`,
+    /// чтобы провал refresh разлогинивал именно эту сессию.
+    let apiClient: APIClient?
+
     @ObservationIgnored private let service: any AuthService
     @ObservationIgnored private let tokenStorage: any TokenStoring
 
@@ -31,6 +35,7 @@ final class AuthSession {
     init(service: any AuthService, tokenStorage: any TokenStoring, apiClient: APIClient? = nil) {
         self.service = service
         self.tokenStorage = tokenStorage
+        self.apiClient = apiClient
         restoration = Task { [weak self] in
             if let apiClient, let self {
                 await apiClient.setSignOutHandler(self)

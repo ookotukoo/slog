@@ -362,22 +362,102 @@
 
 **Промпт:**
 
-> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>Прочитай `AGENTS.md`, `frontend/DECISIONS.md` и `frontend/API_CONTRACT.md`.
+>Не читай backend.
 >
-> Реализуй фичу Profile:
-> - `ProfileService` — get/update профиля пользователя (`Users`).
-> - `ProfileVM` — `state: ViewState<UserProfile>`, `save(profile:)`.
-> - `ProfileView` — форма: имя, фамилия, вес (кг, `.decimalPad`), рост (см,
->   `.numberPad`), возраст (DatePicker для даты рождения, `Users.age` — дата),
->   пол (segmented control). Валидация по контракту.
-> - `ProfileEditView` — отдельный экран или inline-режим на `ProfileView`,
->   с кнопкой Save и haptic на успех.
-> - Все поля — с крупным шрифтом и явными единицами измерения.
+>Реализуй календарь тренировок — главный экран. Это первая задача
+с реальными данными, поэтому внимательно к контракту.
 >
-> Unit-тесты: декодирование профиля, успешное сохранение, ошибка валидации
-> от сервера.
+>Разрешено создавать/менять:
+>- `frontend/Slog/Slog/Features/Calendar/` (вся папка; CalendarView
+  из Task 4 заменить на настоящий)
+>- `frontend/Slog/SlogTests/CalendarTests.swift` (новый файл)
+>- `frontend/Slog/Slog/Core/UI/` — только если нужен новый
+  переиспользуемый компонент, который точно понадобится и в других
+  фичах (например, `MonthGrid`). Если сомневаешься — не добавляй.
 >
-> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+>Требования:
+>
+>1. `CalendarService` (протокол + live через APIClient):
+>   - Найди в `API_CONTRACT.md` эндпоинт(ы) для получения списка
+     тренировок пользователя. Скорее всего, `GET /calendar/` с
+     query-параметрами (диапазон дат, лимит) или без них.
+>   - `func fetchTrainings(from: Date?, to: Date?) async throws -> [Training]`
+     или по факту контракта.
+>   - Если контракт не позволяет фильтровать по диапазону — сделай
+     `fetchAll()`, а фильтрацию по месяцу делай на клиенте.
+>
+>2. `CalendarVM` (`@Observable @MainActor`):
+>   - `state: ViewState<[Training]>` — общий список (или по месяцу,
+     как удобнее по контракту).
+>   - `var displayedMonth: Date` — первое число отображаемого месяца.
+>   - `var selectedDate: Date?` — для навигации к DayDetail (пока
+     заглушка, но `NavigationLink` или `.sheet` уже должен быть готов).
+>   - `func load() async` — при старте.
+>   - `func loadNextMonth()` / `func loadPreviousMonth()` — свайп.
+>   - `func trainingCount(for date: Date) -> Int` — для индикаторов.
+>   - При смене месяца — либо fetch за новый диапазон (если контракт
+     позволяет), либо переиспользование загруженного.
+>
+>3. `CalendarView`:
+>   - Месячная сетка: заголовок с названием месяца и годом + кнопки
+     «<» и «>» для переключения. Или `.gesture(DragGesture)` для свайпа.
+     Лучше и то, и то.
+>   - Сетка 7 колонок: Пн–Вс (или Вс–Сб, как в контракте/локали).
+     Заголовки дней недели мелким шрифтом.
+>   - Числа дней. Сегодняшний день выделен (кружок или фон).
+>   - Дни с тренировками — маленькая точка под числом (или несколько
+     точек, если >1 тренировки в день — точка может быть одна, детали
+     в DayDetail).
+>   - Дни вне текущего месяца (хвосты) — приглушённые.
+>   - Тап на день → `NavigationLink` или `.sheet` → `DayDetailView`
+     (пока создай заглушку `Features/Calendar/DayDetailView.swift`
+     с текстом «Тренировки за <дата>, в разработке» и `.navigationTitle`).
+>   - Pull-to-refresh (`.refreshable`).
+>   - 4 состояния: `loading` (ProgressView или skeleton), `loaded`
+     (сетка), `empty` (если данных вообще нет — empty state + кнопка
+     «Создать тренировку» — пока disabled), `error` (ErrorView + retry).
+>   - Кнопка «+» в навбаре справа → пока заглушка (в Task 9 будет
+     открывать создание тренировки).
+>
+>4. Локализация:
+>   - Названия месяцев — через `Calendar.current.monthSymbols` или
+     `DateFormatter` с локалью. Никаких захардкоженных «Январь»/«January».
+>   - Заголовки дней недели — через `Calendar.current.shortWeekdaySymbols`.
+>   - Первый день недели — из `Calendar.current.firstWeekday`.
+     В России — понедельник. Не захардкодивай «Пн» первым, считай
+     из локали.
+>
+>5. Тесты `CalendarTests.swift`:
+>   - `CalendarVM`: загрузка → loaded, ошибка → error, retry.
+>   - `trainingCount(for:)` корректно группирует по дням (граничные
+     случаи — тренировка в 23:59, две в один день).
+>   - Переключение месяцев: январь → декабрь предыдущего года, декабрь
+     → январь следующего.
+>   - Если календарь строится через отдельную функцию — тест на
+     корректность сетки для месяца, начинающегося в воскресенье и в
+     понедельник.
+>
+>Чего НЕ делать:
+>- Не реализовывать `DayDetailView` (только заглушка-переход).
+>- Не реализовывать создание тренировки (кнопка «+» — disabled или
+  показывает `Text("В разработке")`).
+>- Не трогать `Features/Auth/`, `Features/Shell/`, `Features/Settings/`.
+>- Не менять `Core/Models/` (модель `Training` готова).
+>- Не менять `Core/Networking/`.
+>- Не менять `App/SlogApp.swift` и `MainTabView` — они уже связывают
+  `CalendarView`.
+>
+>Проверка:
+>`cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' build` exit 0,
+>затем `xcodebuild test` exit 0. Никаких новых warnings.
+>
+>В конце — changelog:
+>- какой эндпоинт использовал и с какими параметрами;
+>- как решил вопрос с диапазоном (fetch по месяцу или всё сразу);
+>- какие edge cases в тестах;
+>- что человек должен проверить в симуляторе.
 
 ---
 
