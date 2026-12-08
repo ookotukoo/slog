@@ -283,25 +283,74 @@
 
 **Промпт:**
 
-> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>Прочитай `AGENTS.md`, `frontend/DECISIONS.md` и `frontend/API_CONTRACT.md`
+(раздел 8 — группировка фич). Не читай backend.
+
+>Реализуй каркас приложения и дизайн-систему. Разрешено создавать/менять:
+>- `frontend/Slog/Slog/Core/UI/` (вся папка)
+>- `frontend/Slog/Slog/Features/Shell/` (новая папка)
+>- `frontend/Slog/Slog/Features/Settings/` (новая папка)
+>- `frontend/Slog/Slog/App/SlogApp.swift` (только authenticated-ветка)
+>- `frontend/Slog/SlogTests/ShellTests.swift` (новый файл)
+>- Заглушки `<Feature>View.swift` для каждой фичи из раздела 8 контракта
+  в `frontend/Slog/Slog/Features/<Feature>/`
+
+>Требования:
 >
-> Создай:
-> - `Core/UI/ViewState.swift` — общий enum.
-> - `Core/UI/LoadingView.swift`, `EmptyStateView.swift`, `ErrorView.swift`,
->   `SkeletonListView.swift`.
-> - `Core/UI/ErrorAlertModifier.swift` — `.errorAlert(error:onRetry:)`.
-> - `Core/UI/HapticEngine.swift` — обёртка над `UIImpactFeedbackGenerator` /
->   `UINotificationFeedbackGenerator`.
-> - `Core/UI/Theme.swift` — цвета, отступы, радиусы. Только системные или из Assets.
-> - `Features/Shell/MainTabView.swift` — `TabView`. Табы по контракту.
->   **Главный (первый) таб — Календарь.**
-> - Для каждой фичи из раздела 8 контракта — заглушка `<Feature>View.swift`
->   с заголовком, пустым состоянием и `.navigationTitle`.
-> - `Features/Settings/SettingsView.swift` — профиль, «О приложении»,
->   «Выйти» (destructive + haptic).
-> - `SlogApp.swift` — после `.authenticated` показывает `MainTabView`.
+>1. Core/UI:
+>   - `ViewState.swift` — `enum ViewState<T> { idle, loading, loaded(T), empty, error(AppError) }`.
+>   - `LoadingView.swift` — центрированный ProgressView + подпись «Загрузка…».
+>   - `EmptyStateView.swift` — SF Symbol + заголовок + подзаголовок + опциональная кнопка.
+>   - `ErrorView.swift` — иконка + текст ошибки + кнопка «Повторить».
+>   - `SkeletonListView.swift` — 5–7 серых плейсхолдеров с `.redacted(reason: .placeholder)`.
+>   - `ErrorAlertModifier.swift` — `extension View { func errorAlert(_ error: Binding<AppError?>, onRetry: (() -> Void)? = nil) -> some View }`.
+>   - `HapticEngine.swift` — `enum HapticEngine { static func success(); static func warning(); static func error(); static func impact(_ style: ...) }`. Внутри — `UINotificationFeedbackGenerator` / `UIImpactFeedbackGenerator`.
+>   - `Theme.swift` — статические константы: отступы (4/8/12/16/24/32), радиусы (8/12/16/20), шрифты. Цвета — только системные (`.primary`, `.secondary`, `.accentColor`, `.red`, `.green`). Никаких хардкод-цветов.
 >
-> Проверка: `xcodebuild build` exit 0. Человек кликает по всем табам — без краша.
+>2. Features/Shell/MainTabView.swift:
+>   - TabView с табами по разделу 8 `API_CONTRACT.md`.
+>   - Первый (главный) таб — Календарь.
+>   - Каждый таб — свой `NavigationStack` (не общий).
+>   - Иконки SF Symbols, русские подписи табов.
+>   - Если в контракте разделов <2 — просто NavigationStack без TabView.
+>
+>3. Заглушки Features/<Feature>View.swift:
+>   - Для каждого раздела из §8 контракта — минимальный экран:
+>     `.navigationTitle("<Название>")` + `EmptyStateView(...)` с текстом
+>     «Раздел в разработке».
+>   - Никакой логики, никаких ViewModel, никаких сетевых вызовов.
+>   - По одной папке на фичу.
+>
+>4. Features/Settings/SettingsView.swift:
+>   - Профиль сверху: имя + логин из `AuthSession.currentUser`.
+>   - Пункт «О приложении» (пустой экран с заглушкой).
+>   - Кнопка «Выйти» (destructive, `.red`), при нажатии — `.alert`
+>     с подтверждением, затем `await session.signOut()` + `HapticEngine.warning()`.
+>
+>5. App/SlogApp.swift — только authenticated-ветку:
+>   - Было: `Text("Привет, \(user.name)")` + кнопка «Выйти».
+>   - Стало: `MainTabView(session: session)`.
+>   - `.checking` и `.unauthenticated` ветки — не трогать.
+>
+>6. Тесты `ShellTests.swift`:
+>   - `MainTabView` собирается (не крашится на init).
+>   - `ViewState` — покрыть все случаи через простую тестовую модель.
+>   - Хватит одного–двух тестов.
+
+>Чего НЕ делать:
+>- Не трогать `Features/Auth/` (готова).
+>- Не трогать `Core/Networking/`, `Core/Models/`, `Core/Storage/`.
+>- Не реализовывать содержимое фич-заглушек — только skeleton с empty state.
+>- Не менять `AuthSession.State`, `AuthService`, `AuthRefresher`.
+
+>Проверка: `cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' build` exit 0,
+затем `xcodebuild test` exit 0. Никаких новых warnings.
+
+>В конце — changelog:
+>- список созданных табов (сколько и какие);
+>- какой компонент из Core/UI самый сложный;
+>- что человек должен проверить вручную в симуляторе.
 
 ---
 

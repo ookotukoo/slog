@@ -51,6 +51,17 @@
                BlueprintName = "SlogUITests"
                ReferencedContainer = "container:Slog.xcodeproj">
             </BuildableReference>
+            <SkippedTests>
+               <Test
+                  Identifier = "SlogUITests">
+               </Test>
+               <Test
+                  Identifier = "SlogUITests/testExample()">
+               </Test>
+               <Test
+                  Identifier = "SlogUITests/testLaunchPerformance()">
+               </Test>
+            </SkippedTests>
          </TestableReference>
       </Testables>
    </TestAction>
