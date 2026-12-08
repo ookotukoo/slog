@@ -120,3 +120,114 @@
   не используется другими фичами.
 - Ручная проверка Task 5: точки на датах с тренировками видны,
   переключение месяцев работает, тёмная тема корректна.
+
+## 2026-12-08 — Task 6
+
+- Эндпоинты DayDetail:
+  - `GET /calendar/{date}/` — тренировки за конкретный день (точнее, чем
+    `GET /calendar/?date_from=date_to=`).
+  - `DELETE /calendar/{date}/{id}` — удаление, путь **без** завершающего
+    `/` (как в контракте).
+  - `GET /exercise/all/` — для названий упражнений на экране тренировки.
+    Если не ответил — fallback на «Упражнение Nid», экран не падает.
+- 404 на `GET /calendar/{date}/` = «тренировок нет», показывается как
+  пустой список (не как ошибка). Отдельной ручки «у меня вообще нет
+  тренировок» в контракте нет.
+- `DayTitleFormatter` — русская локаль, формат «d MMMM y, EEEE»
+  (например, «8 декабря 2026, вторник»). Никакого хардкода дней недели.
+- В `Training` **нет поля времени начала** — только длительность `time`
+  в секундах. На карточке показываем длительность («1 ч»), не время
+  старта.
+- После удаления тренировки точка в календаре обновляется через
+  `CalendarVM.refreshCurrentMonth()` в `.onAppear`/`.task` при возврате
+  с DayDetail. Не NotificationCenter, не делегаты — просто тихий refresh
+  текущего месяца (без loading-состояния, без мигания).
+- `TrainingDetailView`: «Редактировать» — заглушка (настоящее
+  редактирование в Task 10), «Удалить» — работает, с `.alert` подтверждением
+  и `HapticEngine.warning()`.
+
+## 2026-12-09 — Task 7 (Profile)
+
+- Логин хранится в Keychain под ключом `auth.login`, отдельно от токенов.
+  Реализация через расширение протокола `TokenStoring` двумя методами:
+  `login() -> String?` и `saveLogin(_ login: String?)` (nil удаляет).
+- `clear()` (используется в `signOut` и при провале refresh) удаляет
+  и токены, и логин. Логин чистится при любом выходе.
+- `signIn` и `signUpCredentials` сохраняют логин в Keychain сразу после
+  токенов. Если сохранение логина упало — вход не срывается, пишется
+  в лог, до перезапуска логин виден.
+- Если пользователь вошёл до Task 7 (логина в Keychain нет) —
+  `AuthSession.login` = пустая строка, в шапке логин скрыт. Не угадываем.
+- `PUT /user/` — полная замена профиля. Пустая фамилия уходит явным
+  `"last_name": null`.
+- Вес профиля — `Int` (в контракте целое), поэтому `.numberPad`,
+  не `.decimalPad`. Рост — тоже `.numberPad`.
+- `AuthSession.replaceCurrentUser(_:)` — новый публичный метод, обновляет
+  `currentUser` без повторного GET. Нужен, чтобы шапка в настройках
+  обновлялась после сохранения профиля.
+- Валидация профиля — переиспользуется `AuthValidator.Profile`
+  (правила совпадают с контрактом). Отдельного `ProfileValidator` нет.
+- Даты в форме/просмотре профиля — `DateFormatter` с локалью. Тесты
+  проверяют компоненты даты (день, месяц в родительном падеже, год),
+  а не строку целиком — формат зависит от версии iOS.
+
+## 2026-12-09 — Локаль (фикс Task 7)
+
+- **Корень проблемы:** проект использует `GENERATE_INFOPLIST_FILE = YES`
+  без `CFBundleLocalizations`. Xcode неявно ставит
+  `CFBundleDevelopmentRegion = en`, и iOS резолвит `Locale.current` =
+  английский, даже если телефон на другой локали (приложение «не
+  поддерживает» другие языки по манифесту). Схема Xcode и Info.plist
+  язык не форсят — проверили командами.
+- **Обход до Task Final:** `AppLocale.current = Locale(identifier: "ru_RU")`
+  в `Core/Config/AppLocale.swift`. `AppCalendar.current` — та же локаль,
+  `firstWeekday` = 2 (понедельник).
+- **Затронутые файлы** (все `Locale.current`/`Calendar.current` для UI
+  заменены на `AppLocale.current`/`AppCalendar.current`):
+  - `Features/Profile/ProfileView.swift`, `ProfileEditView.swift`,
+    `ProfileVM.swift`, `ProfileForm.swift` (DatePicker через
+    `.environment(\.locale, AppLocale.current)`)
+  - `Features/Calendar/DayTitleFormatter.swift`
+  - `Features/Calendar/CalendarVM.swift`
+  - `Features/Calendar/CalendarView.swift`
+  - `Features/Calendar/TrainingFormat.swift`
+  - `Features/Calendar/TrainingMetricsView.swift` (NumberFormatter
+    → запятая как десятичный разделитель)
+  - `Features/Calendar/DayDetailVM.swift` (дефолт параметра init:
+    `locale: Locale = AppLocale.current`)
+  - `Features/Calendar/DayDetailView.swift` (navigationTitle через
+    `.locale(AppLocale.current)`)
+  - `Features/Calendar/CalendarDayCell.swift` (accessibility-метка через
+    `.locale(AppLocale.current)`)
+- **НЕ трогать** `Core/Models/JSONCoding.swift` — там
+  `Locale(identifier: "en_US_POSIX")` стоит **правильно**, обязательно
+  для стабильного парсинга ISO-8601. Это не влияет на UI-отображение.
+- **Сейчас приложение осознанно не реагирует на смену системного языка:**
+  UI на русском inline, `AppLocale = ru_RU`. Это консистентно. Настоящая
+  мультиязычность — в Task Final:
+  1. Миграция inline-строк в `Localizable.xcstrings` (Veai).
+  2. `Target → Info → Localizations → + Russian, + English` в Xcode
+     (**человек**, не агент — правка pbxproj).
+  3. Замена `AppLocale.current` на `Locale.current` (одна строка
+     в `AppLocale.swift`).
+  4. Плюрализация и тесты на обе локали.
+  Сейчас менять `AppLocale.current` на `Locale.current` **нельзя** —
+  получим смесь русского UI и системных дат.
+
+## 2026-12-09 — Разное
+
+- В `backend/main.py` — косметические правки (не логика), закоммичены.
+  **Не откатывать.**
+- UI-тест-таргет `SlogUITests` — галочка в схеме **не снята** (Xcode не
+  сохранил изменение). `xcodebuild test` тратит ~90 секунд вместо ~15.
+  Не блокер, чинить в Task Final или забить.
+- `Project_tree_front.txt` удалён из репозитория (был временный).
+
+## Текущая точка (обновлять после каждой задачи)
+
+- **Выполнено и запушено:** Task 0–7 (Task 7 — после проверки и коммита).
+- **Следующая задача:** Task 8 (Exercises Catalog). Промпт в `TASKS.md`.
+- **Известный техдолг:**
+  - UI-тесты в схеме (90 сек на test) — Task Final.
+  - Мультиязычность — Task Final.
+  - Интерактивная карта тела — Post-MVP./

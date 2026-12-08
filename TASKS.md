@@ -10,6 +10,7 @@
 ---
 
 ## Task 0 — Извлечение API-контракта
+**Статус:** ✅ Выполнено.
 
 **Цель:** `frontend/API_CONTRACT.md` — единственный источник правды по API.
 
@@ -50,6 +51,7 @@
 ---
 
 ## Task 1 — Каркас Core + APIClient + Keychain
+**Статус:** ✅ Выполнено.
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
@@ -90,6 +92,7 @@
 ---
 
 ## Task 2 — Domain-модели (DTO)
+**Статус:** ✅ Выполнено.
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
@@ -143,6 +146,7 @@
 ---
 
 ## Task 3 — Auth-фича
+**Статус:** ✅ Выполнено.
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
@@ -227,6 +231,7 @@
 
  
 ### Task 3.1 — Доработка
+**Статус:** ✅ Выполнено.
 
 **Промпт:**
 
@@ -276,6 +281,7 @@
 ---
 
 ## Task 4 — Каркас приложения + навигация + дизайн-система
+**Статус:** ✅ Выполнено.
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md` (раздел 8). Бэкенд не читать.
 
@@ -356,6 +362,7 @@
 ---
 
 ## Task 5 — Calendar
+**Статус:** ✅ Выполнено.
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
@@ -463,6 +470,7 @@
 ---
 
 ## Task 6 — Day Detail & Training Detail
+**Статус:** ✅ Выполнено.
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
@@ -540,6 +548,7 @@ exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 
 
 ## Task 6.1 — Mini-session
+**Статус:** ✅ Выполнено.
 
 >Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
 >Не читай backend.
@@ -595,7 +604,8 @@ cases учтены (ошибка refresh, state .empty, state .error), что п
 
 ---
 
-## Task 7 — Profile ⏳
+## Task 7 — Profile
+**Статус:** ✅ Выполнено.
 
 **Цель:** просмотр и редактирование профиля, хранение логина в `AuthSession`.
 
@@ -694,9 +704,126 @@ exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 в тестах, что проверить в симуляторе.
 ```
 
+## Task 7.1 — Mini-session
+**Статус:** ✅ Выполнено.
+
+```
 **Критерий приёмки:** сборка + тесты exit 0. Ручная проверка: Settings → тап
 на шапку → ProfileView → «Редактировать» → изменить → «Сохранить» → данные
 обновились. Логин виден после перелогина.
+
+Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
+Не читай backend.
+
+Мини-задача к Task 7: принудительно русская локаль для всех
+DateFormatter и Calendar-символов до Task Final (когда будет
+Localizable.xcstrings и CFBundleLocalizations в Info.plist).
+
+Проблема: даты в профиле и месяцы/дни недели в календаре отображаются
+по-английски. Причина: проект использует GENERATE_INFOPLIST_FILE = YES
+без CFBundleLocalizations, Xcode неявно ставит CFBundleDevelopmentRegion
+= en, и iOS резолвит Locale.current = английский, даже если телефон
+на другой локали. Схема Xcode и Info.plist язык не форсят.
+
+Решение: временно зафиксировать ru_RU в одной точке — AppLocale.
+В Task Final заменим на Locale.current после миграции на
+Localizable.xcstrings и добавления CFBundleLocalizations = [ru, en].
+
+Разрешено менять:
+- frontend/Slog/Slog/Core/Config/ (или Core/UI/, где уже лежат
+  конфиги) — создать AppLocale.swift
+- frontend/Slog/Slog/Features/Profile/ProfileView.swift,
+  ProfileEditView.swift, ProfileVM.swift, ProfileForm.swift —
+  заменить Locale.current на AppLocale.current, DatePicker
+  обернуть в .environment(\.locale, AppLocale.current)
+- frontend/Slog/Slog/Features/Calendar/DayTitleFormatter.swift —
+  заменить локаль
+- frontend/Slog/Slog/Features/Calendar/CalendarVM.swift — если там
+  есть форматирование месяцев/дней
+- frontend/Slog/Slog/Features/Calendar/CalendarView.swift — если там
+  monthSymbols / weekdaySymbols / firstWeekday берутся из
+  Calendar.current, заменить на AppCalendar.current
+- frontend/Slog/Slog/Features/Calendar/TrainingFormat.swift — если
+  есть форматирование (числа, даты)
+- frontend/Slog/Slog/Features/Calendar/TrainingMetricsView.swift —
+  если там форматирование чисел через NumberFormatter
+- SlogTests/ProfileTests.swift, SlogTests/CalendarTests.swift,
+  SlogTests/DayDetailTests.swift — дополнить тестами локали
+
+НЕ трогать:
+- frontend/Slog/Slog/Core/Models/JSONCoding.swift — там
+  Locale(identifier: "en_US_POSIX") стоит правильно (обязательно для
+  стабильного парсинга ISO-8601). Оставить как есть.
+
+Требования:
+
+1. Создай в Core/Config (или рядом с AppConfig) файл AppLocale.swift:
+
+   import Foundation
+
+   // Временно: до Task Final приложение только на русском, а системная
+   // локаль может резолвиться в английский из-за отсутствия
+   // CFBundleLocalizations. После миграции в Localizable.xcstrings
+   // заменить на .current.
+   enum AppLocale {
+       static let current = Locale(identifier: "ru_RU")
+   }
+
+   enum AppCalendar {
+       static let current: Calendar = {
+           var cal = Calendar(identifier: .gregorian)
+           cal.locale = AppLocale.current
+           return cal
+       }()
+   }
+
+2. Везде, где создаётся DateFormatter для ОТОБРАЖЕНИЯ пользователю
+   (не для парсинга JSON!) — dateFormatter.locale = AppLocale.current,
+   а не .current. Найди через grep:
+   grep -rn "Locale.current\|\.locale = " frontend/Slog/Slog/Features/
+   Замени только в UI-форматтерах.
+
+3. Везде, где используется Calendar.current для UI (месяцы, дни недели,
+   firstWeekday, разбиение на дни) — заменить на AppCalendar.current.
+   В частности в CalendarView, CalendarVM, DayTitleFormatter.
+
+4. DatePicker в ProfileEditView: добавить
+   .environment(\.locale, AppLocale.current)
+   чтобы русские названия месяцев в пикере.
+
+5. В TrainingFormat и TrainingMetricsView (если есть) — NumberFormatter
+   для чисел тоже через AppLocale.current, чтобы десятичный разделитель
+   был запятой (русская локаль), а не точкой.
+
+6. Тесты:
+   - ProfileTests: дата рождения содержит русский месяц в родительном
+     падеже ("декабря", "января"), независимо от системной локали.
+   - CalendarTests: заголовок месяца по-русски ("Декабрь 2026"),
+     дни недели по-русски ("Пн", "Вт"...), firstWeekday = 2 (понедельник).
+   - DayDetailTests: заголовок дня по-русски ("8 декабря 2026, вторник").
+   - Тесты не должны зависеть от Locale.current — они проверяют
+     AppLocale.
+
+Чего НЕ делать:
+- Не менять Info.plist и project.pbxproj (это делает человек в Task Final).
+- Не мигрировать строки в Localizable.xcstrings (Task Final).
+- Не трогать JSONCoding.swift и его en_US_POSIX.
+- Не трогать другие Features (Auth, TrainingSession, Exercises,
+  Templates, Analytics, Heatmap, TrafficLight, Settings).
+- Не менять AppLocale.current во время выполнения.
+
+Проверка: cd frontend/Slog && xcodebuild -project Slog.xcodeproj
+-scheme Slog -destination 'platform=iOS Simulator,name=iPhone 17' build
+exit 0, затем xcodebuild test exit 0. Все старые тесты зелёные.
+
+Changelog:
+- список файлов, где заменил Locale.current/Calendar.current на
+  AppLocale/AppCalendar;
+- какие форматтеры оставил с en_US_POSIX (JSONCoding);
+- что проверить в симуляторе: сменить системный язык симулятора
+  на китайский или французский — даты в профиле и календаре должны
+  остаться по-русски.
+```
 
 ---
 

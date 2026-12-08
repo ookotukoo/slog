@@ -42,7 +42,7 @@ struct CalendarDayCell: View {
     }
 
     private var accessibilityText: String {
-        var parts = [day.date.formatted(.dateTime.day().month(.wide))]
+        var parts = [DayTitleFormatter.dayMonth(from: day.date)]
         if isToday { parts.append("сегодня") }
         if trainingCount > 0 { parts.append("тренировок: \(trainingCount)") }
         return parts.joined(separator: ", ")

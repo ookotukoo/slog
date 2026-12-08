@@ -102,6 +102,170 @@ struct AuthSessionTests {
     }
 }
 
+// MARK: - AuthSession: логин
+
+@MainActor
+struct AuthSessionLoginTests {
+
+    @Test func signInStoresLogin() async {
+        let (session, tokens, _) = makeSession()
+        await session.restoration?.value
+        #expect(session.login == "")
+
+        await session.signIn(login: "user@example.com", password: "secret")
+
+        #expect(session.login == "user@example.com")
+        #expect(await tokens.login() == "user@example.com")
+    }
+
+    @Test func signUpCredentialsStoresLogin() async {
+        let (session, tokens, _) = makeSession(service: StubAuthService(loadProfileError: .notFound("")))
+        await session.restoration?.value
+
+        await session.signUpCredentials(login: "new@example.com", password: "secret")
+
+        #expect(session.login == "new@example.com")
+        #expect(await tokens.login() == "new@example.com")
+    }
+
+    @Test func signUpWithExistingEmailStoresLogin() async {
+        let (session, tokens, _) = makeSession(service: StubAuthService(signUpError: .server("Почта уже используется")))
+        await session.restoration?.value
+
+        await session.signUpCredentials(login: "user@example.com", password: "secret")
+
+        #expect(session.state == .authenticated(.fixture))
+        #expect(await tokens.login() == "user@example.com")
+    }
+
+    @Test func failedSignInDoesNotStoreLogin() async {
+        let (session, tokens, _) = makeSession(service: StubAuthService(loginError: .invalidCredentials))
+        await session.restoration?.value
+
+        await session.signIn(login: "user@example.com", password: "wrong")
+
+        #expect(session.login == "")
+        #expect(await tokens.login() == nil)
+    }
+
+    /// Логин сохранён до загрузки профиля; при её ошибке сессия не должна оставить его в Keychain.
+    @Test func signInWithProfileErrorClearsLogin() async {
+        let (session, tokens, _) = makeSession(service: StubAuthService(loadProfileError: .server("")))
+        await session.restoration?.value
+
+        await session.signIn(login: "user@example.com", password: "secret")
+
+        #expect(session.state == .unauthenticated)
+        #expect(session.login == "")
+        #expect(await tokens.login() == nil)
+    }
+
+    @Test func signOutClearsLogin() async {
+        let tokens = AuthTestTokenStorage(access: "access", refresh: "refresh", login: "user@example.com")
+        let (session, _, _) = makeSession(tokens: tokens)
+        await session.restoration?.value
+        #expect(session.login == "user@example.com")
+
+        await session.signOut()
+
+        #expect(session.login == "")
+        #expect(await tokens.login() == nil)
+        #expect(await tokens.accessToken() == nil)
+    }
+
+    @Test func failedRefreshClearsLogin() async throws {
+        let tokens = AuthTestTokenStorage(access: "expired", refresh: "expired", login: "user@example.com")
+        let (session, _, _) = makeSession(tokens: tokens)
+        await session.restoration?.value
+        let refresher = AuthRefresher(tokenStorage: tokens, signOutHandler: session) { _ in
+            throw AppError.unauthorized
+        }
+
+        _ = try? await refresher.refreshIfNeeded(rejectedAccessToken: "expired")
+
+        #expect(session.login == "")
+        #expect(await tokens.login() == nil)
+    }
+
+    @Test func restoreReadsStoredLogin() async {
+        let tokens = AuthTestTokenStorage(access: "access", refresh: "refresh", login: "user@example.com")
+        let (session, _, _) = makeSession(tokens: tokens)
+
+        await session.restoration?.value
+
+        #expect(session.state == .authenticated(.fixture))
+        #expect(session.login == "user@example.com")
+    }
+
+    /// Вход был до Task 7: токены есть, логина нет — не угадываем, сессию не рвём.
+    @Test func restoreWithoutStoredLoginKeepsEmptyLogin() async {
+        let tokens = AuthTestTokenStorage(access: "access", refresh: "refresh", login: nil)
+        let (session, _, _) = makeSession(tokens: tokens)
+
+        await session.restoration?.value
+
+        #expect(session.state == .authenticated(.fixture))
+        #expect(session.login == "")
+        #expect(await tokens.login() == nil)
+    }
+
+    /// Логин без токенов — не сессия: не показываем его на экране входа.
+    @Test func restoreWithoutTokensIgnoresStoredLogin() async {
+        let tokens = AuthTestTokenStorage(access: nil, refresh: nil, login: "user@example.com")
+        let (session, _, _) = makeSession(tokens: tokens)
+
+        await session.restoration?.value
+
+        #expect(session.state == .unauthenticated)
+        #expect(session.login == "")
+    }
+
+    @Test func replaceCurrentUserUpdatesAuthenticatedState() async {
+        let tokens = AuthTestTokenStorage(access: "access", refresh: "refresh")
+        let (session, _, _) = makeSession(tokens: tokens)
+        await session.restoration?.value
+        let updated = UserProfile(
+            id: 7, name: "Пётр", lastName: "Иванов", weight: 90, height: 185,
+            birthDate: UserProfile.fixture.birthDate, gender: .male
+        )
+
+        session.replaceCurrentUser(updated)
+
+        #expect(session.currentUser == updated)
+        #expect(session.state == .authenticated(updated))
+    }
+}
+
+// MARK: - TokenStorage (настоящий Keychain)
+
+@Suite(.serialized)
+struct TokenStorageKeychainTests {
+
+    @Test func loginRoundTripAndClearedWithTokens() async throws {
+        // Отдельный service, чтобы не задеть сессию приложения в симуляторе.
+        let storage = TokenStorage(keychain: KeychainStore(service: "Slog.tests.\(UUID().uuidString)"))
+        #expect(await storage.login() == nil)
+
+        try await storage.save(AuthTokens(access: "a", refresh: "r"))
+        try await storage.saveLogin("user@example.com")
+        #expect(await storage.login() == "user@example.com")
+        #expect(await storage.accessToken() == "a")
+
+        try await storage.saveLogin("other@example.com")
+        #expect(await storage.login() == "other@example.com")
+
+        try await storage.saveLogin(nil)
+        #expect(await storage.login() == nil)
+        #expect(await storage.accessToken() == "a")
+
+        try await storage.saveLogin("user@example.com")
+        try await storage.clear()
+        #expect(await storage.login() == nil)
+        #expect(await storage.accessToken() == nil)
+        #expect(await storage.refreshToken() == nil)
+    }
+}
+
 // MARK: - AuthSession: онбординг
 
 @MainActor
@@ -502,11 +666,16 @@ private actor StubAuthService: AuthService {
 private actor AuthTestTokenStorage: TokenStoring {
     private var access: String?
     private var refresh: String?
+    private var storedLogin: String?
 
-    init(access: String?, refresh: String?) {
+    init(access: String?, refresh: String?, login: String? = nil) {
         self.access = access
         self.refresh = refresh
+        self.storedLogin = login
     }
+
+    func login() -> String? { storedLogin }
+    func saveLogin(_ login: String?) { storedLogin = login }
 
     func accessToken() -> String? { access }
     func refreshToken() -> String? { refresh }
@@ -519,6 +688,7 @@ private actor AuthTestTokenStorage: TokenStoring {
     func clear() {
         access = nil
         refresh = nil
+        storedLogin = nil
     }
 }
 

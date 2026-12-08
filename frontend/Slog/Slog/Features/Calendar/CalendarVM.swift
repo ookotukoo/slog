@@ -35,7 +35,7 @@ final class CalendarVM {
     @ObservationIgnored private var cache: [Date: [Training]] = [:]
     @ObservationIgnored private var countsByDay: [Date: Int] = [:]
 
-    init(service: any CalendarService, calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
+    init(service: any CalendarService, calendar: Calendar = AppCalendar.current, now: @escaping () -> Date = Date.init) {
         self.service = service
         self.calendar = calendar
         self.now = now

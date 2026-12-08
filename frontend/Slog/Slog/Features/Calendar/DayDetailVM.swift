@@ -24,7 +24,7 @@ final class DayDetailVM {
     init(
         date: Date,
         service: any DayDetailService,
-        locale: Locale = .current,
+        locale: Locale = AppLocale.current,
         timeZone: TimeZone = .current
     ) {
         self.date = date

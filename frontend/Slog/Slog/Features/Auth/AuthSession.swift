@@ -14,6 +14,9 @@ final class AuthSession {
 
     var state: State = .checking
     private(set) var currentUser: UserProfile?
+    /// Email текущей учётки для показа. Пустой, если неизвестен: вход был до того,
+    /// как логин начали сохранять, — API его не отдаёт, появится после следующего входа.
+    private(set) var login = ""
     private(set) var isLoading = false
     /// Ошибка последней операции для показа на экранах входа/регистрации.
     private(set) var lastError: AuthFailure?
@@ -64,6 +67,7 @@ final class AuthSession {
                 credentials: UserCredentialsInput(login: login, password: password)
             )
             try await self.save(token)
+            await self.saveLogin(login)
             try await self.resolveProfile()
         }
     }
@@ -74,6 +78,7 @@ final class AuthSession {
             do {
                 let token = try await self.service.signUpCredentials(login: login, password: password)
                 try await self.save(token)
+                await self.saveLogin(login)
                 self.needsProfileSetup = true
             } catch let registerError as AppError {
                 // 400 «почта уже используется» может означать прерванную регистрацию этого же
@@ -85,6 +90,7 @@ final class AuthSession {
                     throw registerError
                 }
                 try await self.save(token)
+                await self.saveLogin(login)
                 try await self.resolveProfile()
             }
         }
@@ -99,6 +105,12 @@ final class AuthSession {
         }
     }
 
+    /// Профиль изменён через `PUT /user/` — обновляем шапку в настройках без повторного запроса.
+    func replaceCurrentUser(_ user: UserProfile) {
+        guard case .authenticated = state else { return }
+        authenticate(user)
+    }
+
     /// Выход из незаконченного онбординга: учётка остаётся, профиль дозаполняется
     /// после следующего входа.
     func cancelProfileSetup() async {
@@ -107,6 +119,7 @@ final class AuthSession {
 
     func signOut() async {
         do {
+            // clear() удаляет и токены, и логин.
             try await tokenStorage.clear()
         } catch {
             Logger.auth.error("Token clear failed: \(error.localizedDescription, privacy: .public)")
@@ -119,15 +132,25 @@ final class AuthSession {
             finishRestore()
             return
         }
+        let storedLogin = await tokenStorage.login() ?? ""
         do {
             let user = try await service.loadProfile()
-            finishRestore { self.authenticate(user) }
+            finishRestore {
+                self.login = storedLogin
+                self.authenticate(user)
+            }
         } catch AppError.notFound {
-            finishRestore { self.needsProfileSetup = true }
+            finishRestore {
+                self.login = storedLogin
+                self.needsProfileSetup = true
+            }
         } catch {
             // Токены не трогаем: сеть/сервер могли быть недоступны временно.
             Logger.auth.notice("Session restore failed: \(error.localizedDescription, privacy: .public)")
-            finishRestore { self.lastError = AuthFailure(error) }
+            finishRestore {
+                self.login = storedLogin
+                self.lastError = AuthFailure(error)
+            }
         }
     }
 
@@ -161,6 +184,7 @@ final class AuthSession {
             if clearsTokensOnFailure {
                 // Токены могли сохраниться до ошибки на загрузке профиля — не оставляем полусессию.
                 try? await tokenStorage.clear()
+                login = ""
             }
             lastError = AuthFailure(error)
         }
@@ -175,6 +199,17 @@ final class AuthSession {
         }
     }
 
+    private func saveLogin(_ newLogin: String) async {
+        login = newLogin
+        do {
+            try await tokenStorage.saveLogin(newLogin)
+        } catch {
+            // Логин нужен только для показа: из-за него не срываем уже успешный вход.
+            // В этом запуске он виден, после перезапуска — пустой до следующего входа.
+            Logger.auth.error("Login save failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     private func authenticate(_ user: UserProfile) {
         currentUser = user
         state = .authenticated(user)
@@ -182,6 +217,7 @@ final class AuthSession {
 
     private func resetToUnauthenticated() {
         currentUser = nil
+        login = ""
         lastError = nil
         needsProfileSetup = false
         state = .unauthenticated

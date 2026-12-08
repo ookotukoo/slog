@@ -21,7 +21,7 @@ struct DayDetailView: View {
                 LoadingView()
             }
         }
-        .navigationTitle(date.formatted(.dateTime.day().month(.wide)))
+        .navigationTitle(DayTitleFormatter.dayMonth(from: date))
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard vm == nil, let apiClient else { return }

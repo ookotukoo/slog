@@ -211,8 +211,7 @@ enum ViewState<T> {
    `xcodebuild test` проходит.
 4. Если обнаружено расхождение с контрактом — обновить `API_CONTRACT.md` (бэкенд не трогать).
 
-Если симулятора iPhone 16 нет — использовать `iPhone 17 Pro` или `iPhone 17 Pro Max`
-(список: `xcrun simctl list devices available`).
+Если симулятора iPhone 17 нет — использовать iPhone 17 Pro или iPhone 17 Pro Max (список: xcrun simctl list devices available).
 
 ## 8. Протокол работы над задачей
 
@@ -225,14 +224,14 @@ enum ViewState<T> {
    открытые вопросы, необходима ли ручка, которой нет.
 6. Если правило из раздела 4 конфликтует с задачей — ОСТАНОВИТЬСЯ и спросить.
 
-## 10. Запуск бэкенда (для ручной проверки человеком)
+## 9. Запуск бэкенда (для ручной проверки человеком)
 
 Из корня `Slog/`:
 ```bash
 uvicorn backend.main:app --reload
 ```
 
-## 11. Глоссарий
+## 10. Глоссарий
 
 - **ViewState** — канонический enum loading/loaded/empty/error.
 - **Feature** — продуктовая область (Auth, Calendar, Profile…), соответствует

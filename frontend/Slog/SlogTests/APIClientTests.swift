@@ -252,6 +252,7 @@ private struct EmptyResponse: Decodable, Sendable {}
 private actor InMemoryTokenStorage: TokenStoring {
     private var access: String?
     private var refresh: String?
+    private var storedLogin: String?
 
     init(access: String?, refresh: String?) {
         self.access = access
@@ -266,9 +267,13 @@ private actor InMemoryTokenStorage: TokenStoring {
         refresh = tokens.refresh
     }
 
+    func login() -> String? { storedLogin }
+    func saveLogin(_ login: String?) { storedLogin = login }
+
     func clear() {
         access = nil
         refresh = nil
+        storedLogin = nil
     }
 }
 

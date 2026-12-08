@@ -41,6 +41,8 @@ private struct ShellEmptyTokenStorage: TokenStoring {
     func accessToken() async -> String? { nil }
     func refreshToken() async -> String? { nil }
     func save(_ tokens: AuthTokens) async throws {}
+    func login() async -> String? { nil }
+    func saveLogin(_ login: String?) async throws {}
     func clear() async throws {}
 }
 

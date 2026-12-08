@@ -274,6 +274,42 @@ struct MonthGridTests {
     }
 }
 
+// MARK: - AppLocale / AppCalendar
+
+/// Не зависят от языка симулятора: всё идёт через дефолты, а не через `Locale.current`.
+@MainActor
+struct AppLocaleCalendarTests {
+
+    @Test func appCalendarIsRussianGregorianWithMondayFirst() {
+        #expect(AppLocale.current.identifier == "ru_RU")
+        #expect(AppCalendar.current.identifier == .gregorian)
+        #expect(AppCalendar.current.locale == AppLocale.current)
+        #expect(AppCalendar.current.firstWeekday == 2)
+    }
+
+    @Test func defaultVMMonthTitleIsRussian() async {
+        let vm = CalendarVM(service: StubCalendarService(results: []), now: { day(2026, 12, 15) })
+
+        #expect(vm.monthTitle == "Декабрь 2026")
+        await vm.loadNextMonth()
+        #expect(vm.monthTitle == "Январь 2027")
+    }
+
+    @Test func defaultVMWeekdaysAreRussianFromMonday() {
+        let vm = CalendarVM(service: StubCalendarService(results: []), now: { day(2026, 12, 15) })
+        let symbols = vm.grid.weekdaySymbols.map { $0.lowercased(with: AppLocale.current) }
+
+        #expect(symbols == ["пн", "вт", "ср", "чт", "пт", "сб", "вс"])
+        // 1 декабря 2026 — вторник: сетка начинается с понедельника 30 ноября.
+        #expect(vm.grid.firstDay == day(2026, 11, 30))
+    }
+
+    /// `CalendarDayCell` строит VoiceOver-метку через этот хелпер.
+    @Test func dayCellAccessibilityDateIsRussian() {
+        #expect(DayTitleFormatter.dayMonth(from: day(2026, 12, 3)) == "3 декабря")
+    }
+}
+
 // MARK: - LiveCalendarService
 
 struct CalendarServiceTests {

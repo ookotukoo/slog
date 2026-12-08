@@ -113,6 +113,12 @@ struct DayDetailVMTests {
         #expect(vm.title == "7 декабря 2026, понедельник")
     }
 
+    @Test func defaultTitleIsRussian() {
+        let vm = DayDetailVM(date: day(2026, 12, 8), service: StubDayDetailService(fetchResults: []))
+
+        #expect(vm.title == "8 декабря 2026, вторник")
+    }
+
     private func makeVM(service: StubDayDetailService) -> DayDetailVM {
         DayDetailVM(date: day(2026, 12, 7), service: service, locale: Locale(identifier: "ru_RU"), timeZone: .current)
     }
@@ -127,6 +133,18 @@ struct DayTitleFormatterTests {
 
         #expect(formatter.string(from: day(2026, 12, 8)) == "8 декабря 2026, вторник")
         #expect(formatter.string(from: day(2026, 3, 1)) == "1 марта 2026, воскресенье")
+    }
+
+    /// Дефолты берут `AppLocale`, а не системную локаль симулятора.
+    @Test func defaultLocaleIsRussian() {
+        #expect(DayTitleFormatter().string(from: day(2026, 12, 8)) == "8 декабря 2026, вторник")
+        #expect(DayTitleFormatter().string(from: day(2027, 1, 4)) == "4 января 2027, понедельник")
+    }
+
+    /// Заголовок навбара DayDetailView и VoiceOver-метка ячейки календаря.
+    @Test func dayMonthIsRussianByDefault() {
+        #expect(DayTitleFormatter.dayMonth(from: day(2026, 12, 8)) == "8 декабря")
+        #expect(DayTitleFormatter.dayMonth(from: day(2027, 1, 1)) == "1 января")
     }
 
     @Test func monthAndWeekdayFollowLocale() {
@@ -173,6 +191,15 @@ struct TrainingFormatTests {
         #expect(TrainingFormat.weight(62.5, locale: Locale(identifier: "ru_RU")) == "62,5 кг")
         #expect(TrainingFormat.weight(600, locale: Locale(identifier: "ru_RU")) == "600 кг")
         #expect(TrainingFormat.weight(62.5, locale: Locale(identifier: "en_US")) == "62.5 кг")
+    }
+
+    @Test func defaultsUseRussianLocale() {
+        #expect(TrainingFormat.weight(62.5) == "62,5 кг")
+        #expect(TrainingFormat.weight(2.25) == "2,25 кг")
+        // Точный вид сокращений задаёт ICU — проверяем, что единицы русские.
+        let duration = TrainingFormat.duration(seconds: 3_900)
+        #expect(duration.contains("ч"))
+        #expect(duration.contains("мин"))
     }
 }
 
