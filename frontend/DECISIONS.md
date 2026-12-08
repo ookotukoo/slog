@@ -103,3 +103,20 @@
   9 — Training (свободная), 10 — Training (по шаблону),
   11 — Templates, 12 — Analytics, 13 — Heatmap, 14 — Traffic Light,
   15 — Draft. Причина: главный экран должен ожить первым.
+
+## 2026-12-08 — Task 5
+
+- APIClient инжектится через `@Environment(\.apiClient)`. Environment
+  создаётся в `SlogApp` (`.authenticated`-ветка) из `session.apiClient`.
+  Все фичи читают client из environment, никогда не создают свой.
+- Один APIClient на всё приложение = один AuthRefresher = корректный
+  signOut при провале refresh.
+- `AuthSession.apiClient` — `APIClient?` (опциональный). В продакшене
+  всегда заполнен, в тестах может быть nil.
+- Календарь: `GET /calendar/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`,
+  границы включительные, запрос за 42 дня (видимая сетка + края).
+  Кэш загруженных месяцев в VM. Pull-to-refresh всегда идёт в сеть.
+- `MonthGrid` живёт в `Features/Calendar/`, не в `Core/UI/` — пока
+  не используется другими фичами.
+- Ручная проверка Task 5: точки на датах с тренировками видны,
+  переключение месяцев работает, тёмная тема корректна.

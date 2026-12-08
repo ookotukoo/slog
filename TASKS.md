@@ -469,25 +469,73 @@
 
 **Промпт:**
 
-> Прочитай `AGENTS.md` и `frontend/API_CONTRACT.md`. Не читай backend.
+>Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
+>Не читай backend.
 >
-> Реализуй фичу Exercises Catalog:
-> - `ExercisesService` — список упражнений (глобальные + пользовательские),
->   CRUD пользовательских упражнений, справочники `TypeOfExercise` и
->   `MuscleGroup`.
-> - `ExercisesVM` — state, поиск по названию, фильтр по muscle_group, пагинация
->   если в контракте есть.
-> - `ExercisesListView` — список с поисковой строкой `.searchable`, фильтр
->   через `.toolbar` или chip-ряд. 4 состояния (loading/loaded/empty/error),
->   pull-to-refresh.
-> - `CreateExerciseView` — форма создания упражнения: название, тип,
->   muscle_group_in_exercise (выбор нескольких групп).
-> - `ExerciseDetailView` — просмотр и редактирование пользовательского упражнения.
->   Глобальные (`is_global == true`) — только просмотр.
+>Реализуй детали дня и детали тренировки. Разрешено создавать/менять:
+>- frontend/Slog/Slog/Features/Calendar/ (только DayDetailView.swift
+  заменить на настоящий + новые файлы в этой папке; CalendarView.swift
+  НЕ трогать, только при необходимости уточнить переход на DayDetail)
+>- frontend/Slog/SlogTests/DayDetailTests.swift (новый файл)
 >
-> Unit-тесты: декодирование списка, создание, ошибки.
+>Требования:
 >
-> Проверка: `xcodebuild build` + `xcodebuild test` exit 0.
+>1. DayDetailService (протокол + live через APIClient):
+>   - Найди в контракте эндпоинт для получения тренировок за конкретный
+     день или конкретную тренировку по id.
+>   - func fetchTrainings(for date: Date) async throws -> [Training] —
+     или по факту контракта (GET /calendar/ с date_from=date_to=date).
+>   - func deleteTraining(id: Int) async throws — если есть DELETE в
+     контракте.
+>
+>2. DayDetailVM (@Observable @MainActor):
+>   - state: ViewState<[Training]>
+>   - load(for date:) async
+>   - delete(training:) async
+>   - При пустом списке — empty state с кнопкой "Создать тренировку"
+     (пока disabled, в Task 9 будет настоящей).
+>
+>3. DayDetailView:
+>   - Заголовок: дата человекочитаемо ("8 декабря 2026, понедельник"),
+     через DateFormatter с локалью, не захардкожено.
+>   - Список тренировок за день. Каждая карточка:
+     время (если есть в Training), краткая сводка: total_weight кг,
+     sets_count подходов, total_reps повторений, sRPE если есть.
+>   - Тап на тренировку → TrainingDetailView.
+>   - .refreshable.
+>
+>4. TrainingDetailView:
+>   - Полные детали: список упражнений (training_details), для каждого —
+     подходы (вес × повторения), метрики тренировки, comment.
+>   - Кнопки "Редактировать" и "Удалить" (destructive, .red).
+>   - "Удалить" → .alert подтверждение → await vm.delete() → возврат
+     на DayDetail → список обновился → HapticEngine.warning().
+>   - "Редактировать" → заглушка Text("Редактирование в разработке")
+     (в Task 10 будет настоящей).
+>
+>5. Empty state на DayDetail: если тренировок за день нет — EmptyStateView
+   с текстом "Нет тренировок" и кнопкой "Создать тренировку" (disabled).
+>
+>6. Тесты DayDetailTests.swift:
+>   - Загрузка: loaded / empty / error → retry.
+>   - Удаление: успешное → список обновился; ошибка → список не
+     меняется, ошибка показана.
+>   - Форматирование даты с русской локалью (проверить хотя бы одну
+     локализованную строку).
+>
+>Чего НЕ делать:
+>- Не реализовывать редактирование (заглушка).
+>- Не реализовывать создание (кнопка disabled).
+>- Не трогать CalendarView.swift, MainTabView.swift, Auth.
+>- Не трогать Core/Networking/, Core/Models/, Core/Storage/.
+>
+>Проверка: cd frontend/Slog && xcodebuild -project Slog.xcodeproj
+-scheme Slog -destination 'platform=iOS Simulator,name=iPhone 17' build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+>
+>В конце — changelog: какой эндпоинт(ы) использовал, как решил с
+удалением (если DELETE нет в контракте — стоп, следуй §5.7), что
+проверить в симуляторе.
 
 ---
 
