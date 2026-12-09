@@ -366,7 +366,7 @@
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
-**Разрешено:** `Features/Profile/`, `SlogTests/`.
+**Разрешено:** `Features/Calendar/`.
 
 **Промпт:**
 
@@ -474,7 +474,7 @@
 
 **Вход:** `AGENTS.md`, `frontend/API_CONTRACT.md`. Бэкенд не читать.
 
-**Разрешено:** `Features/Exercises/`, `SlogTests/`.
+**Разрешено:** `Features/Calendar/` (DayDetail + TrainingDetail).
 
 **Промпт:**
 
@@ -845,48 +845,105 @@ Changelog:
 
 Реализуй справочник упражнений. Разрешено создавать/менять только
 frontend/Slog/Slog/Features/Exercises/ и SlogTests/ExercisesTests.swift.
+Если для UX нужен переиспользуемый компонент в Core/UI — не добавляй,
+остановись и напиши в changelog, что именно нужно (как в Task 5).
+
+Важно про существующий код (не пересоздавай):
+- Модели Exercise, ExerciseInput, ExerciseType, ExerciseTypeInput,
+  MuscleGroup, MuscleGroupCoefficient уже есть в Core/Models/ (Task 2).
+  Не менять их. muscle_group_in_exercise — типизированная структура,
+  состав и обязательность коэффициента — строго по контракту.
+- ExercisesView.swift из Task 4 — существующий файл-заглушка, на тип
+  ExercisesView ссылается Templates (иконка dumbbell, DECISIONS Task 4).
+  Перепиши содержимое файла, но сохрани имя типа ExercisesView и
+  способ открытия из Templates. Новый NavigationStack внутри
+  ExercisesView не создавай — он уже в стеке Templates; навигация на
+  CreateExerciseView и ExerciseDetailView — через NavigationLink/sheet
+  в текущем стеке. Подвьюхи выноси в отдельные файлы, если нужно.
+- Поле is_global — только если оно есть в контракте. Если в контракте
+  его нет — стоп по §5.7 AGENTS.md.
 
 Требования:
 
-1. ExercisesService (протокол + live через APIClient из @Environment):
-   - listAll() / list(search:filter:) — по контракту
-   - create(_:), update(_:), delete(id:)
-   - типы упражнений и группы мышц (TypeOfExercise, MuscleGroup) —
-     тоже из этого сервиса или отдельного справочника
+1. ExercisesService (протокол + live через APIClient из
+   @Environment(\.apiClient)):
+   - list() и/или list(search:) — по контракту. Если серверного поиска
+     нет — list() возвращает всё, фильтрация и поиск локальные,
+     debounce не нужен. Если серверный поиск есть — debounce 300 мс
+     только для сетевого запроса.
+   - create(_ input: ExerciseInput), update(_ input: ExerciseInput),
+     delete(id:) — пути и методы строго по контракту.
+   - Справочники типов упражнений (ExerciseType) и групп мышц
+     (MuscleGroup) — отдельный справочный сервис в этой же папке
+     Features/Exercises/. Core/ не трогать.
+   - Если в контракте есть пагинация/сортировка — учесть, подход
+     отметить в changelog (для MVP допустимо загрузить всё, если
+     справочник небольшой).
 
 2. ExercisesVM (@Observable @MainActor):
    - state: ViewState<[Exercise]>
-   - searchText: String (debounce 300мс)
-   - selectedMuscleGroupId: Int?
-   - load() async, refresh() async
+   - searchText: String (debounce только если серверный поиск)
+   - selectedMuscleGroupId: Int? — single-select фильтр
+   - load() async — с loading-состоянием (первый вход, retry)
+   - refresh() async — тихий, для pull-to-refresh: не переключает
+     state в loading, при ошибке оставляет старые данные (как
+     refreshCurrentMonth в Task 6.1)
+   - Если фильтр/поиск не дал результатов при непустом исходном
+     списке — это не empty, а отдельное состояние «Ничего не найдено»
+     с кнопкой сброса фильтра.
 
-3. ExercisesListView (переписать ExercisesView из Task 4):
+3. ExercisesView (переписать содержимое существующего файла):
    - .searchable
-   - chip-ряд фильтра по muscle_group (горизонтальный скролл)
+   - chip-ряд фильтра по muscle_group (горизонтальный скролл,
+     single-select, accessibility label на каждом чипе)
    - список карточек: название + тип + группы мышц
-   - 4 состояния + pull-to-refresh
-   - Кнопка "+" в навбаре → CreateExerciseView
+   - 4 состояния (loading / loaded / empty / error) + pull-to-refresh
+   - «Ничего не найдено» при пустом результате фильтра
+   - Кнопка "+" в навбаре → CreateExerciseView (accessibility label)
+   - Global-упражнения (is_global = true, если поле есть в контракте)
+     — только просмотр, без кнопок «Редактировать»/«Удалить».
+     Пользовательские — редактирование и удаление.
 
 4. CreateExerciseView / ExerciseDetailView:
-   - Название, тип (Picker), muscle_group_in_exercise (мультивыбор)
-   - Валидация по контракту
-   - Global-упражнения (is_global = true) — только просмотр, без правок
-   - Пользовательские — редактирование и удаление
+   - Название, тип (Picker из ExerciseType), muscle_group_in_exercise
+     (мультивыбор из MuscleGroup; коэффициент — по контракту)
+   - Форма создания не показывает переключатель is_global
+     (пользователь не создаёт global)
+   - Валидация по контракту, инлайн-ошибки на русском
+   - Успешное создание — HapticEngine.success()
+   - Удаление — .alert с подтверждением, HapticEngine.warning(),
+     путь DELETE строго по контракту
+   - Числа (если есть коэффициент) — NumberFormatter через
+     AppLocale.current (запятая как разделитель)
 
-5. Тесты:
-   - Загрузка / пусто / ошибка
-   - Фильтр по группе мышц
-   - Поиск
-   - Создание / удаление
+5. Тесты (SlogTests/ExercisesTests.swift):
+   - Загрузка → loaded, ошибка → error → retry
+   - Пустой список → empty
+   - Фильтр по muscle_group (локальный и/или серверный — как решил)
+   - Поиск (если локальный — граничные случаи: пустая строка,
+     регистр, кириллица)
+   - Создание → список обновился; удаление → список обновился
+   - refresh() при ошибке не меняет state на .error, данные остаются
+   - Если есть коэффициент в muscle_group_in_exercise — сериализация
+     ExerciseInput в JSON (все поля, включая массив групп)
 
 Чего НЕ делать:
-- Не трогать другие Features, Core (кроме разрешённого), Auth, Calendar.
+- Не трогать другие Features (Templates, Calendar, TrainingSession,
+  Auth, Settings), Core/Models/, Core/Networking/, Core/Storage/.
 - Не реализовывать массовый импорт упражнений.
-- Не менять модель Exercise.
+- Не менять модель Exercise и другие модели из Core/Models/.
+- Не добавлять аватар/фото упражнения (нет в контракте).
+- Не менять способ открытия ExercisesView из Templates.
 
-Проверка: xcodebuild build + test exit 0. Никаких новых warnings.
+Проверка (запускать из frontend/Slog/):
+cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 
-Changelog: эндпоинты, что проверить.
+Changelog по §8 AGENTS.md: эндпоинты (метод, путь, параметры),
+как решил с поиском (локальный/серверный), как с пагинацией/
+сортировкой (если есть), какие edge cases в тестах, что проверить
+в симуляторе, нужна ли ручка, которой нет.
 ```
 
 **Критерий приёмки:** список упражнений с поиском и фильтром, создание

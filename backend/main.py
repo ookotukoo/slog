@@ -459,17 +459,23 @@ async def app_post_exercise(
     Метод для создания нового упражнения.
 
     Тело запроса:
-    - **name**: наименование упражнения;
-    - **type_of_exercise_id**: тип упражнения (ID);
-    - **muscle_group_in_exercise**: список мышечных групп, которые используются в упражнении.
+    - **name**: наименование упражнения
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
 
     Возвращает:
-    - **id**: уникальный идентификатор;
-    - **name**: наименование упражнения;
-    - **created_by**: кем создано упражнение;
-    - **type_of_exercise_id**: тип упражнения (ID);
-    - **muscle_group_in_exercise**: список мышечных групп, которые используются в упражнении;
-    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    - **id**: уникальный идентификатор упражнения
+    - **name**: наименование упражнения
+    - **created_by**: id пользователя, который создал упражнение
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
+    - **is_global**: упражнение видят все или нет
     """
     logging.debug(f"{exercise=}\n{current_credentials_user.login}")
     result = await crud.post_exercises(user_id=current_credentials_user.id, db=db, exercise=exercise)
@@ -486,12 +492,15 @@ async def app_get_exercise_all(
     Метод для получения упражнения пользователя из базы данных.
 
     Возвращает список из:
-    - **id**: уникальный идентификатор;
-    - **name**: наименование упражнения;
-    - **created_by**: кем создано упражнение;
-    - **type_of_exercise_id**: тип упражнения (ID);
-    - **muscle_group_in_exercise**: список мышечных групп, которые используются в упражнении;
-    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    - **id**: уникальный идентификатор упражнения
+    - **name**: наименование упражнения
+    - **created_by**: id пользователя, который создал упражнение
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
+    - **is_global**: упражнение видят все или нет
     """
     logging.debug(f"{current_credentials_user.login}")
     result = await crud.get_exercise_all(user_id=current_credentials_user.id, db=db)
@@ -512,15 +521,88 @@ async def app_get_exercise(
     - **id**: уникальный идентификатор упражнения.
 
     Возвращает:
-    - **id**: уникальный идентификатор;
-    - **name**: наименование упражнения;
-    - **created_by**: кем создано упражнение;
-    - **type_of_exercise_id**: тип упражнения (ID);
-    - **muscle_group_id**: мышечная группа (ID);
-    - **is_global**: флаг, который указывает на принадлежность упражнения к общим или нет.
+    - **id**: уникальный идентификатор упражнения
+    - **name**: наименование упражнения
+    - **created_by**: id пользователя, который создал упражнение
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
+    - **is_global**: упражнение видят все или нет
     """
     logging.debug(f"{id=}\n{current_credentials_user.login}")
     result = await crud.get_exercise(user_id=current_credentials_user.id, exercise_id=id, db=db)
+    logging.debug(f"{result=}")
+    return schemas.ExercisesSchema.model_validate(result.to_dict())
+
+
+@app.put("/exercise/{id}/", tags=["Exercise"], summary="Изменение упражнения")
+async def app_put_exercise(
+        id: int,
+        exercise: schemas.ExercisesSchema,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> schemas.ExercisesSchema:
+    """
+    Метод для изменения упражнения по id.
+
+    Path параметры:
+    - **id**: уникальный идентификатор упражнения.
+
+    Тело запроса:
+    - **id**: уникальный идентификатор упражнения
+    - **name**: наименование упражнения
+    - **created_by**: id пользователя, который создал упражнение
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
+    - **is_global**: упражнение видят все или нет
+
+    Возвращает:
+    - **id**: уникальный идентификатор упражнения
+    - **name**: наименование упражнения
+    - **created_by**: id пользователя, который создал упражнение
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
+    - **is_global**: упражнение видят все или нет
+    """
+    logging.debug(f"{id=}\n{exercise=}\n{current_credentials_user.login}")
+    result = await crud.put_exercise(exercise_id=id, exercise=exercise, user_id=current_credentials_user.id, db=db)
+    logging.debug(f"{result=}")
+    return schemas.ExercisesSchema.model_validate(result.to_dict())
+
+
+@app.delete("/exercise/{id}/", tags=["Exercise"], summary="Удаление упражнения")
+async def app_delete_exercise(
+        id: int,
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> schemas.ExercisesSchema:
+    """
+    Метод для удаления упражнения по id
+
+    Path параметры:
+    - **id**: уникальный идентификатор упражнения.
+
+    Возвращает:
+    - **id**: уникальный идентификатор упражнения
+    - **name**: наименование упражнения
+    - **created_by**: id пользователя, который создал упражнение
+    - **type_of_exercise_id**: id типа упражнения
+    - **muscle_group_in_exercise**: список из
+        - **id**: уникальный идентификатор мышечной группы
+        - **name**: наименование мышечной группы
+        - **coefficient**: коэффициент использования в упражнении.
+    - **is_global**: упражнение видят все или нет
+    """
+    logging.debug(f"{id=}\n{current_credentials_user.login}")
+    result = await crud.delete_exercise(user_id=current_credentials_user.id, exercise_id=id, db=db)
     logging.debug(f"{result=}")
     return schemas.ExercisesSchema.model_validate(result.to_dict())
 

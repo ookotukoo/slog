@@ -551,6 +551,80 @@ async def get_exercise(user_id: int, db: AsyncSession, exercise_id: int) -> mode
             detail="Внутренняя ошибка сервера"
         )
 
+async def put_exercise(
+        db: AsyncSession,
+        exercise_id: int,
+        exercise: schemas.ExercisesSchema,
+        user_id: int) -> models.Exercises | Exception:
+    """
+    Изменение упражнения
+    """
+    exercise = exercise.model_dump(exclude_unset=True)
+    try:
+        # Есть ли у данного пользователя такое упражнение и не имеет ли оно флага "is_global"
+        current_exercise = await db.execute(select(models.Exercises).where(
+            (models.Exercises.id == exercise_id) &
+            (models.Exercises.created_by == user_id)
+        ))
+        exercise_db = current_exercise.scalar_one_or_none()
+        if not exercise_db:
+            print("Типа ничего нет")
+            raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="У вас нет такого упражнения"
+            )
+        print("Данные есть")
+        exercise_db.name = exercise["name"]
+        exercise_db.type_of_exercise_id = exercise["type_of_exercise_id"]
+        exercise_db.muscle_group_in_exercise = exercise["muscle_group_in_exercise"]
+
+        await db.commit()
+        await db.refresh(exercise_db)
+        return exercise_db
+
+    except SQLAlchemyError as e:
+        await db.rollback()
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в put_exercise: {error_msg}")
+        print(f"Параметры запроса: {user_id=}, {exercise_id=}, {exercise.model_dump()}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Внутренняя ошибка сервера"
+        )
+
+async def delete_exercise(
+        user_id: int,
+        db: AsyncSession,
+        exercise_id: int) -> models.Exercises | Exception:
+    """
+    Функция, которая получает id типа упражнения и удалят его
+    """
+    try:
+        result = await db.execute(select(models.Exercises).where(
+            (models.Exercises.id == exercise_id) & (models.Exercises.created_by == user_id)))
+        result = result.scalars().first()
+
+        if not result:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Упражнения с ID {exercise_id} не существует.")
+
+        await db.delete(result)
+        await db.commit()
+
+        return result
+
+    except SQLAlchemyError as e:
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в delete_training_template: {error_msg}")
+        print(f"Параметры запроса: {exercise_id=}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Внутренняя ошибка сервера"
+        )
+
 
 #=======================================================================================================================
 #                           Добавление, получение, изменение и удаление шаблонов тренировок.
