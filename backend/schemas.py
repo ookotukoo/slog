@@ -78,7 +78,7 @@ class MuscleGroupOutSchema(MuscleGroupInSchema):
 
 
 class MuscleGroupCoefSchema(MuscleGroupOutSchema):
-    coefficient: float = Field(gt=0)
+    coefficient: float = Field(gt=0, le=1)
 
 
 class ExercisesInSchema(BaseModel):
