@@ -988,7 +988,7 @@ async def app_delete_training_template(
 async def app_get_analytics_musclemap(
         db: AsyncSession = Depends(get_db),
         current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
-) -> list[schemas.MuscleGroupCoefSchema]:
+) -> list[schemas.MuscleGroupCoefSchemaForMuscleMap]:
     """
     Метод для получения тепловой карты спортсмена на странице "Аналитика". Возвращает список из мышечных групп,
     которые были задействованы в течение недели.

@@ -80,6 +80,9 @@ class MuscleGroupOutSchema(MuscleGroupInSchema):
 class MuscleGroupCoefSchema(MuscleGroupOutSchema):
     coefficient: float = Field(gt=0, le=1)
 
+class MuscleGroupCoefSchemaForMuscleMap(MuscleGroupOutSchema):
+    coefficient: float = Field(gt=0)
+
 
 class ExercisesInSchema(BaseModel):
     name: str = Field(max_length=70)
@@ -133,8 +136,8 @@ class TrainingTemplateAllNameSchema(BaseModel):
 class ExerciseTemplateSchemaForCalendar(ExerciseTemplateSchema):
     total_weight_exercise: float = Field(default=0, ge=0)
     max_weight_exercise: float = Field(default=0, ge=0)
-    total_reps_exercise: int = Field(default=0, gt=0)
-    sets_count_exercise: int = Field(default=0, gt=0)
+    total_reps_exercise: int = Field(default=0, ge=0)
+    sets_count_exercise: int = Field(default=0, ge=0)
 
 
 class CalendarInSchema(BaseModel):
@@ -142,8 +145,8 @@ class CalendarInSchema(BaseModel):
     time: int = Field(gt=0)
     total_weight: float = Field(default=0, ge=0)
     max_weight: float = Field(default=0, ge=0)
-    total_reps: int = Field(default=0, gt=0)
-    sets_count: int = Field(default=0, gt=0)
+    total_reps: int = Field(default=0, ge=0)
+    sets_count: int = Field(default=0, ge=0)
     training_details: List[ExerciseTemplateSchemaForCalendar]
     comment: str
 
