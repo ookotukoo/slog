@@ -214,6 +214,34 @@
   Сейчас менять `AppLocale.current` на `Locale.current` **нельзя** —
   получим смесь русского UI и системных дат.
 
+
+## 2026-12-09 — Task 8 (Exercises Catalog)
+
+- PUT /exercise/{id}/ принимает полный Exercise (не ExerciseInput) —
+  так в openapi.json. DELETE /exercise/{id}/ отвечает Exercise,
+  клиент тело не использует.
+- coefficient в MuscleGroupCoefSchema: 0 < k <= 1, поле
+  обязательное. Валидация формы — 0 < k <= 1, сообщение «больше 0
+  и не больше 1».
+- Heatmap (/analytics/musclemap/) использует отдельную схему
+  (имя — из openapi.json), coefficient в ней — сумма долей ×
+  подходов, без верхней границы. Ограничение <= 1 к ней не
+  применяется. Проверено человеком на бэкенде.
+- Поиск и фильтр по muscle_group — локальные, без debounce.
+  Сортировка по name в русской локали.
+- Справочники ExerciseType/MuscleGroup — ExerciseCatalogService
+  в Features/Exercises/. При их падении список работает, чипы
+  строятся из групп самих упражнений.
+- Global-упражнения (is_global) — только просмотр. Попытка
+  изменения возвращает русскую ошибку без сетевого запроса.
+- Техдолг (не в Task 8):
+  * AppError.forbidden для 403 (правка Core/Networking) — до
+    Task 11, там появятся чужие шаблоны/тренировки.
+  * InlineFieldError — вынести в Core/UI при появлении второго
+    потребителя (вероятно Task 9).
+  * UI-тесты всё ещё в схеме — Task Final.
+
+
 ## 2026-12-09 — Разное
 
 - В `backend/main.py` — косметические правки (не логика), закоммичены.
@@ -225,9 +253,11 @@
 
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено и запушено:** Task 0–7 (Task 7 — после проверки и коммита).
-- **Следующая задача:** Task 8 (Exercises Catalog). Промпт в `TASKS.md`.
+- **Выполнено и запушено:** Task 0–8.
+- **Следующая задача:** Task 9 (Training Session — свободная).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.
-  - Интерактивная карта тела — Post-MVP./
+  - AppError.forbidden для 403 (Core/Networking) — до Task 11.
+  - InlineFieldError → Core/UI при втором потребителе (вероятно Task 9).
+  - Интерактивная карта тела — Post-MVP.

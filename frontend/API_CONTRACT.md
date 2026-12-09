@@ -152,6 +152,8 @@ Logout — чисто клиентский: удалить оба токена �
 | 14 | POST | `/exercise/add/` | 🔒 | `ExercisesInSchema` | `ExercisesSchema` |
 | 15 | GET | `/exercise/all/` | 🔒 | — | `[ExercisesSchema]` |
 | 16 | GET | `/exercise/{id}/` | 🔒 | — | `ExercisesSchema` |
+| 16a | PUT | `/exercise/{id}/` | 🔒 | `ExercisesSchema` | `ExercisesSchema` |
+| 16b | DELETE | `/exercise/{id}/` | 🔒 | — | `ExercisesSchema` |
 | 17 | POST | `/trainingtemplate/add/` | 🔒 | `TrainingTemplateInSchema` | `TrainingTemplateOutSchema` |
 | 18 | GET | `/trainingtemplate/all/` | 🔒 | — | `[TrainingTemplateOutSchema]` |
 | 19 | PUT | `/trainingtemplate/{id}/` | 🔒 | `TrainingTemplateInSchema` | `TrainingTemplateOutSchema` |
@@ -161,7 +163,7 @@ Logout — чисто клиентский: удалить оба токена �
 | 22 | GET | `/calendar/{date}/` | 🔒 | — | `[CalendarOutSchema]` |
 | 23 | PUT | `/calendar/{date}/{id}` | 🔒 | `CalendarOutSchema` | `CalendarOutWithProgressSchema` |
 | 24 | DELETE | `/calendar/{date}/{id}` | 🔒 | — | `CalendarOutSchema` |
-| 25 | GET | `/analytics/musclemap/` | 🔒 | — | `[MuscleGroupCoefSchema]` |
+| 25 | GET | `/analytics/musclemap/` | 🔒 | — | `[MuscleGroupCoefSchemaForMuscleMap]` |
 | 25a | GET | `/analytics/e1rm/?exercise_id=&date_from=&date_to=` | 🔒 | — | `[E1RMSchema]` |
 | 26 | GET | `/analytics/acwr/` | 🔒 | — | `number` |
 
@@ -212,13 +214,25 @@ Query-параметры — только у `GET /calendar/` (`date_from`, `dat
 `422` — валидация или `{"detail":"Указанного типа упражнения нет."}` /
 `{"detail":"Указанной группы мышц не существует."}`, `500`.
 `type_of_exercise_id` и `id`/`name` групп мышц брать из `/typeofexercise/all/` и `/musclegroup/all/`.
-⚠️ Редактирования и удаления упражнений в API нет.
 
 **15. `GET /exercise/all/`** 🔒 — все упражнения пользователя **и** глобальные (`is_global = true`).
 Коды: `200`, `401`, `404` `"Отсутствует список упражнений"` (→ empty state), `500`.
 
 **16. `GET /exercise/{id}/`** 🔒 — своё или глобальное упражнение по `id`.
 Коды: `200`, `401`, `404` `"У вас нет такого упражнения"` (нет или чужое приватное), `422`, `500`.
+
+**16a. `PUT /exercise/{id}/`** 🔒 — изменить упражнение.
+Тело — **`ExercisesSchema`** (полный объект: `id`, `name`, `created_by`, `type_of_exercise_id`,
+`muscle_group_in_exercise`, `is_global`), не `ExercisesInSchema`. Удобно отправлять объект из GET
+с изменёнными `name`, `type_of_exercise_id`, `muscle_group_in_exercise`.
+Ответ `ExercisesSchema` (обновлённое упражнение).
+Коды (openapi.json): `200`, `422`; плюс общие `401`, `500`.
+⚠️ Коды отказа для глобального/чужого упражнения в openapi.json не описаны (по словам человека —
+`403`). Фронт глобальные упражнения не редактирует.
+
+**16b. `DELETE /exercise/{id}/`** 🔒 — удалить упражнение, возвращает удалённое (`ExercisesSchema`).
+Коды (openapi.json): `200`, `422`; плюс общие `401`, `500`.
+⚠️ Как для PUT: отказ для глобального/чужого в openapi.json не описан (по словам человека — `403`).
 
 #### Templates
 
@@ -294,7 +308,7 @@ Query-параметры — только у `GET /calendar/` (`date_from`, `dat
 
 **25. `GET /analytics/musclemap/`** 🔒 — тепловая карта мышц за последние 8 дней
 (от `сегодня − 7` до `сегодня` включительно, по дате сервера).
-Ответ — `[MuscleGroupCoefSchema]`, где `coefficient` = Σ (коэффициент группы в упражнении × число подходов).
+Ответ — `[MuscleGroupCoefSchemaForMuscleMap]` (п. 4.2), где `coefficient` = Σ (коэффициент группы в упражнении × число подходов).
 Цвета на группу мышц (из документации бэкенда): `0–5` — серый, `5–10` — синий,
 `10–20` — зелёный, `> 20` — красный. Группы без нагрузки в ответе отсутствуют.
 Коды: `200` (может быть `[]` → empty state), `401`, `500`.
@@ -373,12 +387,24 @@ Query-параметры — только у `GET /calendar/` (`date_from`, `dat
 **`MuscleGroupOutSchema`** — `id: int`, `name: string` (оба обяз.).
 
 **`MuscleGroupCoefSchema`** — элемент JSONB `muscle_group_in_exercise`
-и элемент ответа тепловой карты:
+(доля участия группы в упражнении):
 | Поле | Тип | Обяз. | Ограничения |
 |---|---|---|---|
 | `id` | int | да | id группы мышц |
 | `name` | string | да | ≤ 50 |
-| `coefficient` | number | да | `> 0` |
+| `coefficient` | number | да | `0 < coefficient ≤ 1` (`exclusiveMinimum: 0`, `maximum: 1`) |
+
+⚠️ Не путать со схемой heatmap (`MuscleGroupCoefSchemaForMuscleMap`) — там другая семантика,
+ограничение `≤ 1` не применяется.
+
+**`MuscleGroupCoefSchemaForMuscleMap`** — элемент ответа `GET /analytics/musclemap/`:
+| Поле | Тип | Обяз. | Ограничения |
+|---|---|---|---|
+| `id` | int | да | id группы мышц |
+| `name` | string | да | ≤ 50 |
+| `coefficient` | number | да | `> 0` (`exclusiveMinimum: 0`), верхней границы нет |
+
+`coefficient` здесь — сумма Σ (доля группы в упражнении × число подходов), обычно больше 1.
 
 ### 4.3. Exercises
 
@@ -605,7 +631,7 @@ Envelope стандартный FastAPI, без кастомных обрабо�
 |---|---|---|
 | **Auth** | `POST /signup/user_credentials/`, `POST /signin/`, `POST /refresh/` | Регистрация → автоматический вход. Single-flight refresh на `401`. Logout — локально. |
 | **Profile** | `POST /signup/profile/`, `GET /user/`, `PUT /user/` | Онбординг-профиль после регистрации (`GET /user/` → `404` ⇒ показать форму), редактирование. |
-| **Exercises** | `GET /exercise/all/`, `GET /exercise/{id}/`, `POST /exercise/add/`, `GET /typeofexercise/all/`, `GET /musclegroup/all/` | Каталог (свои + глобальные), кэшировать для имён в календаре/прогрессе. Редактирования/удаления упражнений нет. |
+| **Exercises** | `GET /exercise/all/`, `GET /exercise/{id}/`, `POST /exercise/add/`, `PUT /exercise/{id}/`, `DELETE /exercise/{id}/`, `GET /typeofexercise/all/`, `GET /musclegroup/all/` | Каталог (свои + глобальные), кэшировать для имён в календаре/прогрессе. Редактировать/удалять — только свои (`is_global = false`). |
 | **Calendar** | `GET /calendar/?date_from=&date_to=`, `GET /calendar/{date}/`, `DELETE /calendar/{date}/{id}` | Месячная сетка — одним запросом за месяц; день — по дате. |
 | **Training Session** | `POST /calendar/{date}/`, `PUT /calendar/{date}/{id}`, `GET /exercise/all/` | Свободная тренировка или по шаблону (подставить `details` шаблона в `training_details`). `time` = секунды между «Начать» и «Сохранить». Показывать `progress` (рекорды e1RM) после сохранения. |
 | **Templates** | `GET /user/trainingtemplates/`, `GET /trainingtemplate/all/`, `POST /trainingtemplate/add/`, `PUT /trainingtemplate/{id}/`, `DELETE /trainingtemplate/{id}/` | Нет `GET /trainingtemplate/{id}/` — детали брать из `/trainingtemplate/all/`. |
@@ -627,8 +653,16 @@ Envelope стандартный FastAPI, без кастомных обрабо�
 1. **Пороги светофора ACWR** бэкенд не отдаёт — нужно решение человека к Task 12.
 2. **Признака плато** нет — уточнить к Task 10 (правило 5.7).
 3. Нет `GET /trainingtemplate/{id}/` — детали берутся из `/trainingtemplate/all/`.
-4. Нет редактирования/удаления пользовательских упражнений (Task 6 — только создание и просмотр).
+4. ~~Нет редактирования/удаления пользовательских упражнений~~ — добавлены `PUT/DELETE /exercise/{id}/` (16a, 16b).
 5. Пустые списки в старых ручках отдают `404` вместо `[]` (обрабатывается как empty state).
 6. Ограничения `POST/PUT /calendar` (`sRPE` 1…10, `time ≥ 60`, ≥ 1 подход) нарушаются → `500`,
    а не `422`; фронт валидирует сам.
 7. `PUT /trainingtemplate/{id}/` не проверяет владельца шаблона.
+
+---
+
+## 10. Changelog контракта
+
+- 2026-12-09 (Task 8): добавлены `PUT /exercise/{id}/` (тело и ответ `ExercisesSchema`) и `DELETE /exercise/{id}/` (ответ `ExercisesSchema`) из `openapi.json`.
+- 2026-12-09: `coefficient`: добавлено ограничение сверху `≤ 1` (из `openapi.json`); нижняя граница по-прежнему строгая `> 0`.
+- 2026-12-09: heatmap получил отдельную схему `MuscleGroupCoefSchemaForMuscleMap`, `coefficient` без верхней границы (из `openapi.json`).
