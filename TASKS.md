@@ -1086,6 +1086,67 @@ Changelog по §8 AGENTS.md: что изменил в контракте, ка�
 обновил.
 ```
 
+## Task 8.1 — Mini task
+
+```
+Прочитай AGENTS.md и frontend/DECISIONS.md. Не читай backend.
+Task 8 закрыт. Это мини-задача 8.1 перед Task 9 — подготовка.
+
+Задача: вынести ExercisesService и ExerciseCatalogService из
+Features/Exercises/ в Core/, потому что в Task 9 (свободная
+тренировка) появится второй потребитель — ExercisePickerView.
+Держать кросс-фичевую зависимость TrainingSession → Exercises
+не хотим.
+
+Разрешено менять:
+- frontend/Slog/Slog/Core/Services/ (новая папка)
+- frontend/Slog/Slog/Features/Exercises/ (только импорты и точки
+  использования сервисов, логику не трогать)
+- SlogTests/ExercisesTests.swift (только обновить импорты, если
+  нужно; тесты не переписывать)
+
+Требования:
+
+1. Создай папку Core/Services/ (если её нет).
+
+2. Перенеси (удали из Features/Exercises/, создай в
+   Core/Services/) — именно перенос, не копирование, чтобы не
+   было двух одноимённых типов:
+   - ExercisesService (протокол + live-реализация)
+   - ExerciseCatalogService (протокол + live-реализация)
+
+3. Оставь в Features/Exercises/ то, что относится к UI этой
+   фичи: ExercisesVM, ExerciseFormVM, Views, ExerciseCard,
+   MuscleGroupChipsView, CoefficientFormat, InlineFieldError —
+   всё это не трогай (кроме импортов).
+
+4. Обнови импорты в Features/Exercises/ там, где используются
+   перенесённые сервисы. Типы и сигнатуры сервисов НЕ меняй —
+   только путь файлов.
+
+5. Если где-то ещё в проекте используются эти сервисы — обнови
+   импорты там же (скорее всего нигде, но проверь grep'ом
+   по ExercisesService и ExerciseCatalogService).
+
+6. Не трогать Core/Models/, Core/Networking/, Core/UI/,
+   Core/Storage/, Core/Config/, App/, Features/Calendar/,
+   Features/TrainingSession/, Features/Shell/, Features/Auth/,
+   Features/Profile/, Features/Templates/.
+
+7. Проверка из frontend/Slog/:
+   xcodebuild -project Slog.xcodeproj -scheme Slog
+   -destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+   exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+   Все 223 теста должны остаться зелёными — это рефакторинг,
+   поведение не меняется.
+
+8. Не начинать Task 9. Не выносить ничего другого в Core/
+   «за компанию». Только эти два сервиса.
+
+Changelog по §8 AGENTS.md: список перенесённых файлов, обновлённые
+импорты, что проверено (build, test, отсутствие новых warnings),
+нужна ли ручка, которой нет (скорее всего нет).
+```
 
 **Критерий приёмки:** список упражнений с поиском и фильтром, создание
 пользовательского упражнения, редактирование/удаление.
