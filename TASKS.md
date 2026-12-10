@@ -1168,72 +1168,413 @@ Changelog по §8 AGENTS.md: список перенесённых файлов
 
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
-Не читай backend.
+Не читай backend. Task 8 и 8.1 закрыты — начинаем Task 9.
 
-Реализуй создание свободной тренировки. Разрешено создавать/менять только
-frontend/Slog/Slog/Features/TrainingSession/ и SlogTests/TrainingSessionTests.swift.
+Если в контексте сессии есть упоминания rest как Float, sRPE как
+nil, поля «Длительность» в минутах или TextField для времени —
+это устаревшие обсуждения, игнорируй. Актуальные решения ниже.
 
-Требования:
+Реализуй создание свободной тренировки ЗА СЕГОДНЯ. Создание за
+прошлую дату — Task 10, сейчас UI для него недоступен (кнопки в
+календаре и DayDetail disabled), но VM должна быть готова к
+параметру trainingDate и startTime: Date?.
 
-1. TrainingService (протокол + live через APIClient):
-   - create(_ input: TrainingInput, date: Date) async throws -> Training
-     (POST /calendar/{date}/ — дата в URL, не в теле)
-   - list / get для проверки (если нужно)
+Разрешено создавать/менять только:
+- frontend/Slog/Slog/Features/TrainingSession/ (вся папка;
+  переписать TrainingHomeView из Task 4, добавить
+  ActiveTrainingView, ExercisePickerView, SaveTrainingSheet)
+- frontend/Slog/Slog/Core/Config/AppConfig.swift (добавить
+  секцию констант для тренировок)
+- SlogTests/TrainingSessionTests.swift (новый файл)
 
-2. ActiveTrainingVM (@Observable @MainActor):
-   - Состояние: список упражнений в сессии, для каждого — список подходов
-     (вес: Double, повторения: Int)
-   - startTime: Date? — старт при открытии экрана
-   - Локальный расчёт: total_weight, total_reps, sets_count, max_weight
-     (по §5.6 AGENTS.md — считать локально для UX, отправлять в теле,
-     бэкенд пересчитает)
-   - addExercise, removeExercise, addSet, updateSet, removeSet
-   - save() async — отправка TrainingInput + time (в секундах) + sRPE +
-     comment
-   - time = Date().timeIntervalSince(startTime) в секундах
+Если для UX нужен переиспользуемый компонент в Core/UI —
+не добавляй, стоп и changelog, что именно нужно.
 
-3. TrainingHomeView (переписать из Task 4):
-   - Кнопки "Свободная тренировка" (активна) и "Из шаблона" (disabled,
-     Task 10)
-   - Тап на "Свободная" → ActiveTrainingView
+Контекст (не переоткрывать):
+- TrainingInput (отправка) и Training (ответ) уже есть в
+  Core/Models/Calendar/. В TrainingInput есть time (Int, секунды)
+  и rest (Int, секунды, > 0) в каждом подходе. Поля date НЕТ —
+  дата идёт в URL. rest — именно Int, не Float.
+- ExercisesService и ExerciseCatalogService — в Core/Services/
+  (после 8.1). Features/Exercises/ НЕ трогать.
+- APIClient — только через @Environment(\.apiClient).
+- Числа для UI — через AppLocale.current (запятая), не
+  Locale.current. JSONCoding с en_US_POSIX не трогать.
+- AppError.forbidden в Core/Networking НЕТ. Серверный 403
+  мапится в .server(message) — показывай как есть, не падай.
+- Haptics: HapticEngine.impact(.medium) / .success() / .error().
 
-4. ActiveTrainingView:
-   - Список упражнений (раскрывающиеся карточки с подходами)
-   - Кнопка "Добавить упражнение" → sheet с ExercisesListView (выбор)
-   - Для каждого подхода: вес (.decimalPad, крупно) и повторения (.numberPad)
-   - Кнопки "+" / "−" рядом с весом/повторениями — 48×48 pt
-   - HapticEngine.impact(.medium) при сохранении подхода
-   - Инлайн-сводка сверху: тоннаж, подходы, время
-   - Таймер идёт с начала тренировки (обновление раз в секунду)
-   - Кнопка "Завершить" → SaveTrainingView
+1. AppConfig.swift (Core/Config/) — добавь секцию
+   // MARK: - Тренировки:
+   - static let shortTrainingThresholdMinutes = 10
+   - static let minimumTrainingSeconds = 60
+   Использовать эти константы, не хардкодить.
 
-5. SaveTrainingView / sheet:
-   - Поле комментария
-   - Кнопка "Сохранить" (disabled при loading)
-   - При успехе: HapticEngine.success(), возврат на TrainingHomeView
-     (или в календарь)
-   - При ошибке: alert, остаёмся на экране
+2. TrainingService (протокол + live через APIClient):
+   - create(_ input: TrainingInput, date: Date) async throws ->
+     Training. POST /calendar/{date}/ — дата в URL в формате
+     YYYY-MM-DD (AppCalendar, ISO-8601 без долей), тело —
+     TrainingInput (без date).
+   - update/delete НЕ добавлять — Task 10.
 
-6. Тесты:
-   - Локальные расчёты: total_weight / sets_count / max_weight при
-     добавлении/удалении подходов
-   - Парсинг десятичных чисел с запятой и точкой
-   - Сериализация TrainingInput в JSON (проверить что расчётные поля
-     отправляются, sRPE отправляется, time в секундах)
-   - time считается корректно (мок startTime)
+3. ActiveTrainingVM (@Observable @MainActor):
+   - init(trainingDate: Date) — дата параметризуется, не
+     хардкодить «сегодня».
+   - startTime: Date? — если
+     AppCalendar.current.isDateInToday(trainingDate) →
+     Date(), иначе nil. В Task 9 дата всегда сегодня, поэтому
+     startTime всегда != nil, но код готов к nil (Task 10).
+   - Состояние сессии: массив упражнений, для каждого — id,
+     name, массив подходов. Подход: weight: Double,
+     reps: Int, rest: Int (секунды), restTimerState
+     (idle / running(startedAt: Date) / stopped(seconds: Int)),
+     isCompleted: Bool.
+   - При добавлении упражнения — ПУСТОЙ массив подходов
+     (пользователь сам жмёт «+ подход»). Зафиксируй в changelog.
+   - Локальный расчёт (§5.6): total_weight (сумма weight*reps
+     по подходам с reps > 0), total_reps, sets_count,
+     max_weight. Пересчёт на лету.
+   - session_load и e1rm_daily локально НЕ считаем.
+   - Методы: addExercise(_:), removeExercise(id:),
+     addSet(exerciseId:), updateSet(exerciseId:setId:
+     weight:reps:), removeSet(exerciseId:setId:),
+     startRestTimer(exerciseId:setId:) — тап по галочке,
+     stopRestTimer(exerciseId:setId:) — тап по бегущему
+     таймеру.
+   - save(sRPE: Int, comment: String?) async:
+     * time = если пользователь правил пикер «Длительность» —
+       из пикера (ЧЧ*3600 + ММ*60 + СС), иначе
+       max(AppConfig.minimumTrainingSeconds,
+           Int(Date().timeIntervalSince(startTime!)))
+       (startTime в Task 9 всегда != nil).
+     * собирает TrainingInput: упражнения с подходами
+       (weight, reps, rest), расчётные поля (total_weight,
+       total_reps, sets_count, max_weight), time, sRPE,
+       comment.
+     * вызывает TrainingService.create.
+     * успех: state .loaded(Training), HapticEngine.success().
+     * ошибка: state .error(AppError), данные сессии НЕ
+       теряются, HapticEngine.error().
+   - После ответа сервера — хранить серверную Training для
+     показа расчётных полей из ответа, не «поправлять» ответ.
+
+4. TrainingHomeView (переписать):
+   - Две кнопки: «Свободная тренировка» (активна) и
+     «Из шаблона» (disabled, «В разработке» — Task 10).
+   - Если есть активная сессия (VM жива на уровне таба) —
+     баннер «Продолжить тренировку» → ActiveTrainingView.
+     Состояние сессии — в TrainingHomeVM или отдельном
+     ActiveTrainingStore в Features/TrainingSession/,
+     НЕ в TrainingHomeView и НЕ в SlogApp.
+   - Тап «Свободная» → ActiveTrainingView через NavigationLink.
+
+5. ActiveTrainingView:
+   - Список упражнений раскрывающимися карточками.
+   - В строке подхода: ВЕС (.decimalPad, крупный шрифт,
+     «кг» рядом, парсинг «2,5» и «2.5» → 2.5, как в
+     CoefficientFormat из Task 8), ПОВТОРЕНИЯ (.numberPad,
+     крупный шрифт), и ОДИН элемент в двух состояниях —
+     галочка / таймер:
+     * Начальное состояние: галочка (checkmark.circle),
+       нейтральная.
+     * Тап по галочке → подход фиксируется (isCompleted =
+       true), галочка исчезает, на её месте таймер 00:00,
+       который СРАЗУ бежит (count-up, акцентный цвет,
+       моноширинные цифры, подпись «Отдых», НЕ красный,
+       НЕ мигает).
+     * Пока таймер бежит — можно редактировать вес/повторения
+       следующего подхода, добавлять упражнения. Таймер не
+       блокирует UI.
+     * Тап по бегущему таймеру → стоп, значение фиксируется
+       как rest ЭТОГО подхода (Int, секунды, минимум 1,
+       округление: 0.4 → 0, 0.5 → 1). Таймер остаётся в
+       остановленном состоянии со значением.
+   - Кнопки «+» / «−» рядом с весом (шаг 2.5 кг) и
+     повторениями (шаг 1), минимум 48×48 pt. Высота полей —
+     минимум 44 pt.
+   - HapticEngine.impact(.medium) при фиксации подхода
+     (тап по галочке).
+   - Инлайн-сводка сверху: тоннаж, подходы, время (таймер
+     тикает раз в секунду, только для UI; в сохранение идёт
+     пересчёт в save()).
+   - Кнопка «Завершить»: если в сессии нет ни одного подхода
+     с reps > 0 — disabled с подсказкой «Добавьте хотя бы
+     один подход». Иначе — тап: если таймер последнего
+     подхода бежит, остановить и зафиксировать rest; открыть
+     SaveTrainingSheet.
+   - Кнопка «Свернуть» (не «Отмена») в навбаре слева →
+     TrainingHomeView, состояние сессии сохраняется.
+     Back-свайп — так же.
+
+6. ExercisePickerView (в Features/TrainingSession/):
+   - Список упражнений с поиском и фильтром по muscle_group.
+   - Использовать ExercisesService и ExerciseCatalogService
+     из Core/Services/. Features/Exercises/ НЕ трогать и
+     НЕ импортировать оттуда ничего.
+   - Тап на упражнение → добавляет в сессию, sheet
+     закрывается (минимум тапов). Мультивыбор не делаем.
+   - Empty/error — EmptyStateView / ErrorView из Core/UI.
+
+7. SaveTrainingSheet (sheet):
+   - Сверху сводка (тоннаж, подходы, упражнения, время).
+   - Поле «Длительность» — триколоночный wheel-пикер
+     ЧЧ:ММ:СС (как в будильнике iOS):
+     * HStack с тремя Picker(.wheel): часы 0–23, минуты 0–59,
+       секунды 0–59. Ширина колонки ~60, высота контейнера
+       216. Разделители ":" между колонками. Числа
+       String(format: "%02d", value).
+     * Показывается ТОЛЬКО если startTime != nil и
+       actualTime < AppConfig.shortTrainingThresholdMinutes *
+       60. С предупреждением «Тренировка короче 10 минут —
+       проверьте время».
+     * Если startTime == nil (Task 10) — пикер показывается
+       всегда, без предупреждения. В Task 9 это не
+       активируется.
+     * Предзаполнение: разложить actualTime на ЧЧ/ММ/СС.
+     * Если пользователь не менял пикер → time =
+       max(60, actualTime). Если менял → time = ЧЧ*3600 +
+       ММ*60 + СС, валидация >= 60.
+     * Если время >= 10 мин — пикера нет, time из таймера.
+   - sRPE: wheel 1–10, ОБЯЗАТЕЛЕН, без предвыбора (пустой
+     сегмент «—» сверху или без значения). «Сохранить»
+     disabled, пока не выбран. Подпись «Насколько тяжело
+     было? (1 — легко, 10 — тяжело)».
+   - Комментарий: TextEditor, minHeight ~80, placeholder
+     «Как прошло? (необязательно)». Клавиатура не перекрывает
+     поле (safeAreaInset или ScrollView).
+   - Кнопки: «Сохранить» (disabled при loading или невалидных
+     данных) и «Отмена» (закрывает шит без потери сессии).
+   - Успех: HapticEngine.success(), шит закрывается, сессия
+     очищается, возврат на TrainingHomeView (НЕ в календарь).
+   - Ошибка: .errorAlert с retry, шит НЕ закрывается, sRPE,
+     комментарий и сессия не теряются. HapticEngine.error().
+
+8. Тесты (SlogTests/TrainingSessionTests.swift):
+   - Локальные расчёты: total_weight, total_reps, sets_count,
+     max_weight при добавлении/удалении/изменении подходов.
+     Граничные: 0 подходов, 1 подход, несколько упражнений,
+     подход с reps = 0 (не идёт в total_reps и тоннаж —
+     зафиксируй правило).
+   - Парсинг десятичных: «2,5» и «2.5» → 2.5, «0,5» и «0.5» →
+     0.5.
+   - Таймер отдыха: тап по галочке → состояние running; тап
+     по бегущему → stopped, rest зафиксирован (Int, секунды);
+     rest < 1 сек → 1; несколько подходов с разными паузами →
+     у каждого свой rest; «Завершить» при бегущем таймере →
+     rest зафиксирован. Округление: 0.4 → 0 (но минимум 1),
+     0.5 → 1, 1.5 → 2.
+   - time: замокай startTime, проверь, что save() отправляет
+     Int(Date().timeIntervalSince(startTime)) при
+     actualTime >= 10 мин. При actualTime < 10 мин без правки
+     пикера → max(60, actualTime). С правкой пикера → из
+     пикера.
+   - Сериализация TrainingInput в JSON: расчётные поля
+     отправляются, sRPE отправляется (всегда Int), time
+     отправляется, date в теле НЕТ.
+   - save(): успех → state .loaded(Training),
+     HapticEngine.success. Ошибка → state .error(AppError),
+     данные сессии не потеряны.
+   - «Сохранить» disabled, пока sRPE не выбран.
+   - «Сохранить» disabled, если time из пикера < 60.
 
 Чего НЕ делать:
 - Не реализовывать выбор из шаблона (Task 10).
-- Не реализовывать редактирование существующей тренировки (Task 10
-  или отдельная задача).
-- Не трогать Calendar, DayDetail, Profile, Auth, Core.
-- Не реализовывать draft-защиту (Task 15).
+- Не реализовывать редактирование существующей тренировки
+  (Task 10).
+- Не реализовывать создание за прошлую дату в UI (Task 10).
+  VM готова (trainingDate, startTime: Date?), но UI для
+  этого не активируется.
+- Не реализовывать sRPE/комментарий в TrainingDetailView
+  (Task 10).
+- Не реализовывать ручной ввод rest (MM:SS wheel) — это
+  Task 10 для сценария прошлой даты.
+- Не трогать Features/Calendar/, Features/Exercises/,
+  Features/Auth/, Features/Profile/, Features/Shell/.
+- Не трогать Core/Models/, Core/Networking/, Core/Storage/,
+  Core/Services/ (сервисы только используем).
+- Не реализовывать draft-защиту на диск (Task 15).
+- Не чинить AppError.forbidden.
+- Не выносить InlineFieldError в Core/UI — если нужен,
+  дублируй локально в Features/TrainingSession/.
 
-Проверка: xcodebuild build + test exit 0. Никаких новых warnings.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 
-Changelog: как считаешь расчётные поля, как отправляешь time, что
-проверить.
+Changelog по §8 AGENTS.md: эндпоинт и формат даты в URL, как
+считаешь расчётные поля (правило для reps=0), как отправляешь
+time (три случая: >= 10 мин, < 10 мин без правки, < 10 мин
+с правкой), механика таймера отдыха (галочка → старт → тап
+→ стоп → rest), как решил с пустым массивом подходов при
+добавлении упражнения, как решил с ExercisePickerView
+(sheet), с SaveTrainingSheet (sheet), что проверить в
+симуляторе, нужна ли ручка, которой нет.
 ```
+
+## Task 9.1 - Correction of completed works (Mini-Task)
+
+```
+Правки по Task 9 после ручной проверки. Разрешено менять:
+- frontend/Slog/Slog/Features/TrainingSession/ (вся папка)
+- frontend/Slog/Slog/Features/Shell/MainTabView.swift (ТОЛЬКО
+  добавить .onChange(of: selectedTab), больше ничего)
+- SlogTests/TrainingSessionTests.swift (обновить/дополнить)
+
+Core/Models/, Core/Networking/, Core/Storage/, Core/Services/,
+Features/Calendar/, Features/Exercises/, Features/Auth/,
+Features/Profile/ не трогать.
+
+1. ActiveTrainingView:
+   - Убрать кнопку «+» (добавление упражнения) из правого
+     верхнего угла навбара.
+   - На её место — кнопка-корзина (trash) для удаления ТЕКУЩЕЙ
+     тренировки. Тап → .alert подтверждения: заголовок
+     «Удалить тренировку?», сообщение «Данные будут потеряны»,
+     кнопки «Отмена» (cancel) и «Удалить» (destructive).
+     При подтверждении: HapticEngine.warning(), полная очистка
+     сессии, возврат на TrainingHomeView в состоянии А (две
+     кнопки, без баннера «Продолжить»).
+   - Свайп на подходах (нативный .swipeActions в List) —
+     ОСТАВИТЬ.
+   - Корзина для упражнения в карточке — ОСТАВИТЬ (уже есть).
+   - Убрать кастомный свайп от левого края для «Свернуть».
+     Оставить только кнопку «Свернуть» в навбаре.
+
+2. NumericStepperField (вес/повторения):
+   - Шаг веса: изменить с 2.5 на 1.0. Шаг повторений: 1
+     (без изменений).
+   - Обнуление поля при фокусе: если значение 0 (дефолт) —
+     при получении фокуса стереть (показать пустое поле).
+     Если значение != 0 — не стирать, пользователь правит сам.
+     При потере фокуса с пустым полем — вернуть 0.
+     Без флагов isDefault, только по значению.
+
+3. Таймер отдыха в SetRowView:
+   - Заменить статичный акцентный цвет на пульсацию:
+     opacity 1.0 ↔ 0.6, цикл ~1.5 сек, .easeInOut,
+     .repeatForever(autoreverses: true). Цвет остаётся
+     акцентным. НЕ красный, НЕ мигание (не резкое вкл/выкл).
+
+4. TrainingHomeView — три состояния:
+   - А. Нет активной сессии, нет только что сохранённой:
+     «Начните тренировку» + иконка + две кнопки
+     («Свободная тренировка», «Из шаблона» disabled).
+   - Б. Есть активная (незавершённая) сессия:
+     «Начните тренировку» и иконка СКРЫТЫ. Показать ТОЛЬКО
+     одну кнопку «Открыть текущую тренировку» (без «Свободная»,
+     без «Из шаблона»). Корзины на этом экране НЕТ.
+   - В. Только что сохранённая тренировка (в этой сессии
+     приложения): карточка «Тренировка сохранена» (значения
+     из серверного ответа) + кнопки «Свободная тренировка»,
+     «Из шаблона» disabled.
+   - Карточка «Тренировка сохранена» сбрасывается при УХОДЕ
+     С ТАБА «Тренировка» (переключение на другой таб и обратно).
+     Не сбрасывается при push в ActiveTrainingView.
+   - Если пользователь в состоянии В нажимает «Свободная» —
+     открывается ActiveTrainingView, карточка «Тренировка
+     сохранена» скрывается (но не удаляется из памяти до
+     ухода с таба — при возврате из ActiveTrainingView карточка
+     снова видна, если ещё не уходили с таба).
+
+5. MainTabView:
+   - Добавить .onChange(of: selectedTab) (или как у вас
+     называется selection в TabView): при уходе с таба
+     «Тренировка» на любой другой — сбросить карточку
+     «Тренировка сохранена» в TrainingHomeVM (lastSavedTraining
+     = nil).
+   - ТОЛЬКО это. Ничего больше в MainTabView не менять.
+
+6. SaveTrainingSheet:
+   - Если внутри шита есть карточка/секция «Тренировка
+     сохранена» — убрать. Карточка теперь только в
+     TrainingHomeView (состояние В).
+
+7. Тесты (SlogTests/TrainingSessionTests.swift):
+   - Удаление текущей тренировки через корзину: сессия
+     очищается, state возвращается в исходное.
+   - TrainingHomeView три состояния: А (пусто), Б (активная
+     сессия → только «Открыть текущую»), В (сохранённая →
+     карточка + две кнопки).
+   - Сброс lastSavedTraining при смене таба (если VM
+     позволяет замокать — проверь метод сброса).
+   - NumericStepperField: шаг веса 1.0, шаг повторений 1.
+   - Обнуление: фокус на 0 → пусто; фокус на 5 → остаётся 5;
+     потеря фокуса с пустым → 0.
+   - Пульсация — визуальный тест, в unit-тестах не проверяем.
+
+Не делать:
+- Не реализовывать Task 10 (TrainingDetailView — редактирование,
+  перенос кнопок, алерт «Отменить изменения?»). Это
+  откладывается, зафиксировано в DECISIONS.md.
+- Не трогать Core/Models/ (rest — Int, time — Int).
+- Не трогать Core/Networking/ (AppError.forbidden — техдолг).
+- Не трогать Features/Calendar/.
+- Не выносить parseWeight и MuscleGroupChipsView в Core/ —
+  техдолг, при третьем потребителе.
+- Не менять навигацию (navigationDestination(isPresented:)),
+  кроме удаления кастомного свайпа.
+
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: что изменил в каждом файле, как
+реализовал три состояния TrainingHomeView, как сбрасывается
+карточка при смене таба, какие тесты добавил, что проверить
+в симуляторе (удаление тренировки, три состояния, шаг веса 1,
+пульсация, обнуление поля, возврат с другого таба — карточки
+нет).
+```
+
+Были обнаружены 2 бага (Кнопка «Завершить» перекрывает поля ввода при
+появлении клавиатуры и В алерте удаления упражнения длинное название
+попадает в текст кнопки, кнопка растягивается), промпт для их устранения:
+```
+Два бага по Task 9 после ручной проверки. Разрешено менять
+только Features/TrainingSession/ (ActiveTrainingView.swift,
+SetRowView.swift, и файлы, где лежит .alert удаления
+упражнения). Core/ и другие фичи не трогать.
+
+Баг 1. Кнопка «Завершить» перекрывает поля ввода при
+появлении клавиатуры.
+Причина: кнопка лежит в том же скроллящемся контейнере, что
+и поля, и при появлении клавиатуры уезжает вверх.
+Исправление:
+- Вынести кнопку «Завершить» из ScrollView/List в
+  .safeAreaInset(edge: .bottom) на ActiveTrainingView.
+  Кнопка прибита к низу, клавиатура поднимает сам инсет,
+  поля скроллятся под кнопкой и не перекрываются.
+- Фон кнопки — .bar или .regularMaterial, чтобы поля
+  под ней не просвечивали.
+- Кнопка «Добавить упражнение» (если она внизу списка) —
+  тоже вынести в тот же safeAreaInset или оставить в
+  скролле, но убедиться, что она не перекрывает поля.
+- Проверить: тап в поле веса → клавиатура → «Завершить»
+  остаётся внизу, поля не перекрыты, скролл работает.
+
+Баг 2. В алерте удаления упражнения длинное название
+попадает в текст кнопки, кнопка растягивается.
+Исправление:
+- Заголовок алерта: «Удалить упражнение?»
+- message: ««\(exercise.name)» и все его подходы будут
+  удалены.» (название в теле, не в кнопке).
+- Кнопки: «Отмена» (.cancel) и «Удалить» (.destructive) —
+  короткие, стандартные.
+- То же правило для алерта удаления подхода (если там
+  название подхода в кнопке — убрать, оставить «Удалить»).
+
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog: как вынес «Завершить» в safeAreaInset, как
+переписал алерты, что проверить в симуляторе (клавиатура +
+«Завершить», длинное название в алерте).
+```
+
 
 **Критерий приёмки:** запуск свободной тренировки, добавление упражнений,
 запись подходов с весами, сохранение на бэкенд. Ручная проверка — записать
