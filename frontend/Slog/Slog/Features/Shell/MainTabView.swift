@@ -30,5 +30,10 @@ struct MainTabView: View {
                 .tabItem { Label("Настройки", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
+        .onChange(of: selection) { oldTab, _ in
+            if oldTab == .training {
+                TrainingHomeVM.trainingTabDidResign()
+            }
+        }
     }
 }

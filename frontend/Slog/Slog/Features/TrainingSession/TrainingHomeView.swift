@@ -1,17 +1,156 @@
 import SwiftUI
 
 struct TrainingHomeView: View {
+    @Environment(\.apiClient) private var apiClient
+    // @State на корне таба: TabView держит вкладку живой, поэтому сессия переживает переключение табов.
+    @State private var vm = TrainingHomeVM()
+
     var body: some View {
-        EmptyStateView(
-            systemImage: "figure.strengthtraining.traditional",
-            title: "Начните тренировку",
-            subtitle: "Раздел в разработке",
-            actions: [
-                .init(title: "Свободная тренировка", isEnabled: false) {},
-                .init(title: "Из шаблона", isEnabled: false) {}
-            ]
-        )
+        TrainingHomeContentView(vm: vm, apiClient: apiClient)
+            .onAppear { vm.becomeCurrent() }
+    }
+}
+
+private struct TrainingHomeContentView: View {
+    @Bindable var vm: TrainingHomeVM
+    let apiClient: APIClient?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: Theme.Spacing.l) {
+                switch vm.screen {
+                case .start:
+                    header
+                    startActions
+                case .activeSession:
+                    resumeButton
+                case .saved(let training):
+                    SavedTrainingCard(training: training)
+                    startActions
+                }
+            }
+            .padding(Theme.Spacing.m)
+        }
         .navigationTitle("Тренировка")
+        .navigationDestination(isPresented: $vm.isSessionPresented) {
+            if let session = vm.activeSession {
+                ActiveTrainingView(
+                    vm: session,
+                    onSaved: { vm.finishSession(saved: $0) },
+                    onDiscard: { vm.discardSession() }
+                )
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Image(systemName: "figure.strengthtraining.traditional")
+                .font(.system(size: Theme.Size.emptyStateIcon))
+                .foregroundStyle(Theme.Palette.secondary)
+                .accessibilityHidden(true)
+            Text("Начните тренировку")
+                .font(Theme.Font.title)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, Theme.Spacing.l)
+    }
+
+    private var startActions: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            Button {
+                guard let apiClient else { return }
+                vm.startFreeTraining(service: LiveTrainingService(client: apiClient))
+            } label: {
+                Text("Свободная тренировка")
+                    .font(Theme.Font.headline)
+                    .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(apiClient == nil)
+
+            Button {} label: {
+                VStack(spacing: Theme.Spacing.xxs) {
+                    Text("Из шаблона")
+                        .font(Theme.Font.headline)
+                    Text("В разработке")
+                        .font(Theme.Font.caption)
+                }
+                .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
+            }
+            .buttonStyle(.bordered)
+            .disabled(true)
+        }
+    }
+
+    @ViewBuilder
+    private var resumeButton: some View {
+        if let session = vm.activeSession {
+            Button {
+                vm.resumeSession()
+            } label: {
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.title)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                        Text("Открыть текущую тренировку")
+                            .font(Theme.Font.headline)
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(resumeSubtitle(session, at: context.date))
+                                .font(Theme.Font.caption)
+                                .monospacedDigit()
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(Color.white)
+                .padding(Theme.Spacing.m)
+                .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.l).fill(Theme.Palette.accent))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Вернуться к текущей тренировке")
+        }
+    }
+
+    private func resumeSubtitle(_ session: ActiveTrainingVM, at date: Date) -> String {
+        var parts = ["Подходов: \(session.setsCount)"]
+        if let elapsed = session.elapsedSeconds(at: date) {
+            parts.append(TrainingSessionFormat.clock(seconds: elapsed))
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Итог последней сохранённой тренировки — значения из ответа сервера, не локальные.
+private struct SavedTrainingCard: View {
+    let training: Training
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Label("Тренировка сохранена", systemImage: "checkmark.seal.fill")
+                .font(Theme.Font.headline)
+                .foregroundStyle(Theme.Palette.positive)
+            Text(summary)
+                .font(Theme.Font.body)
+                .foregroundStyle(Theme.Palette.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.m)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.l).fill(Color(.secondarySystemBackground)))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var summary: String {
+        [
+            "Тоннаж: \(TrainingSessionFormat.weight(training.totalWeight))",
+            "Подходов: \(training.setsCount)",
+            "Время: \(TrainingSessionFormat.clock(seconds: training.time))",
+            "Нагрузка: \(training.sessionLoad)"
+        ].joined(separator: "\n")
     }
 }
 

@@ -6,6 +6,13 @@ nonisolated struct AppConfig: Sendable, Equatable {
     static let portKey = "SLOG_API_PORT"
     static let defaultBaseURL = URL(string: "http://localhost:8000")!
 
+    // MARK: - Тренировки
+
+    /// Короче этого — в шите сохранения показываем пикер длительности с предупреждением.
+    static let shortTrainingThresholdMinutes = 10
+    /// Бэкенд считает `session_load = sRPE × (time // 60)`: меньше минуты даёт 0 и ответ 500.
+    static let minimumTrainingSeconds = 60
+
     let baseURL: URL
 
     static let current = AppConfig(infoDictionary: Bundle.main.infoDictionary ?? [:])
