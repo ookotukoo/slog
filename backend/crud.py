@@ -568,12 +568,10 @@ async def put_exercise(
         ))
         exercise_db = current_exercise.scalar_one_or_none()
         if not exercise_db:
-            print("Типа ничего нет")
             raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="У вас нет такого упражнения"
             )
-        print("Данные есть")
         exercise_db.name = exercise["name"]
         exercise_db.type_of_exercise_id = exercise["type_of_exercise_id"]
         exercise_db.muscle_group_in_exercise = exercise["muscle_group_in_exercise"]
@@ -894,9 +892,6 @@ async def post_create_training(date: date, user_id: int, db: AsyncSession, train
             max_exercises_e1rm[i["exercise_id"]] = i["max_e1rm_daily"]
 
         # Получаем список всех упражнений из тренировки за указанную дату
-        print(f"{exercise_in_training=}")
-        print(f"{user_id=}")
-        print(f"{date=}")
         db_date_exercises_e1rm = await db.execute(select(models.E1rmDaily)
         .where(
             (models.E1rmDaily.exercise_id.in_(exercise_in_training)) &
