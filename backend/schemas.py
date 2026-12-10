@@ -108,7 +108,7 @@ class ExerciseDetails(BaseModel):
     # Дробные блины (2.5 кг) и упражнения с собственным весом (0)
     weight: float = Field(ge=0)
     repetitions: int = Field(gt=0)
-    rest: int = Field(gt=0)
+    rest: float = Field(gt=0)
 
 
 class ExerciseTemplateSchema(BaseModel):
