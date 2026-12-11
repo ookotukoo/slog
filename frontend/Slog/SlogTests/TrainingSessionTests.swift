@@ -658,7 +658,7 @@ struct TemplatesServiceTests {
 
     @Test func listDecodesSummaries() async throws {
         TemplatesStubURLProtocol.setHandler { request in
-            #expect(request.url?.path == "/user/trainingtemplates/")
+            #expect(request.url?.path(percentEncoded: false) == "/user/trainingtemplates/")
             #expect(request.httpMethod == "GET")
             return (200, #"[{"id": 1, "name": "Ноги"}, {"id": 2, "name": "Спина"}]"#)
         }
@@ -686,7 +686,7 @@ struct TemplatesServiceTests {
 
     @Test func allDecodesDetails() async throws {
         TemplatesStubURLProtocol.setHandler { request in
-            #expect(request.url?.path == "/trainingtemplate/all/")
+            #expect(request.url?.path(percentEncoded: false) == "/trainingtemplate/all/")
             return (200, #"""
             [{"id": 3, "name": "Жим", "user_id": 7, "details": [
               {"exercise_id": 10, "sets": [{"approach_number": 1, "weight": 60, "repetitions": 10, "rest": 90}]}
@@ -1328,6 +1328,18 @@ private actor StubTemplatesService: TemplatesService {
 
     func all() async throws -> [TrainingTemplate] {
         try result.get()
+    }
+
+    func create(_ input: TrainingTemplateInput) async throws -> TrainingTemplate {
+        throw AppError.server("not implemented in stub")
+    }
+
+    func update(id: Int, _ input: TrainingTemplateInput) async throws -> TrainingTemplate {
+        throw AppError.server("not implemented in stub")
+    }
+
+    func delete(id: Int) async throws {
+        throw AppError.server("not implemented in stub")
     }
 }
 
