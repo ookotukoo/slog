@@ -2501,6 +2501,86 @@ nil → 0, что repetitions/rest обязательны, как
 проверить в симуляторе (только рамки, без баннера).
 ```
 
+## Task 11.1 - вынос parseWeightм
+
+**Промпт**
+
+```
+Прочитай AGENTS.md и frontend/DECISIONS.md. Не читай
+backend. Task 11 закрыт — мини-задача 11.1 перед Task 12.
+
+Задача: вынести парсинг и форматирование веса в
+Core/Formatting/WeightFormat.swift, потому что правила
+скопированы в трёх местах (техдолг, порог достигнут).
+
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Core/Formatting/ (новая папка,
+  новый файл WeightFormat.swift)
+- frontend/Slog/Slog/Features/Exercises/CoefficientFormat.swift
+  (заменить реализацию на вызов WeightFormat, или
+  удалить файл, если он больше ничего не делает)
+- frontend/Slog/Slog/Features/TrainingSession/TrainingSessionFormat.swift
+  (то же)
+- frontend/Slog/Slog/Features/Templates/TemplateNumberFormat.swift
+  (то же)
+- SlogTests/WeightFormatTests.swift (новый)
+- SlogTests/ExercisesTests.swift,
+  SlogTests/TrainingSessionTests.swift,
+  SlogTests/TemplatesTests.swift (только если нужно
+  обновить импорты/ссылки, тесты не переписывать)
+
+Требования:
+
+1. Core/Formatting/WeightFormat.swift:
+   - enum WeightFormat (или struct с static).
+   - static func parseWeight(_ string: String) -> Double?
+     — принимает запятую и точку, возвращает nil для
+     невалидного (пусто, буквы, несколько разделителей).
+   - static func formatWeight(_ value: Double) -> String
+     — округление до сотых, разделитель из
+     AppLocale.current (запятая), без лишних нулей
+     (62.5 → «62,5», 62.0 → «62»).
+   - static func roundToHundredths(_ value: Double) -> Double
+     — если используется отдельно.
+
+2. Заменить реализации в трёх местах:
+   - CoefficientFormat: parseWeight → WeightFormat.parseWeight,
+     format → WeightFormat.formatWeight. Если файл больше
+     ничего не делает — удалить, обновить импорты/ссылки
+     в ExercisesTests.swift.
+   - TrainingSessionFormat: то же. Если остаются другие
+     методы (formatTime и т.п.) — оставить их, убрать
+     только вес.
+   - TemplateNumberFormat: то же.
+   - Реши по каждому файлу: удалить или оставить
+     тонкой обёрткой. Зафиксируй в changelog.
+
+3. Тесты:
+   - WeightFormatTests.swift: parseWeight (запятая,
+     точка, 62,5, 62.5, 0,5, 0.5, невалидные: «»,
+     «abc», «1,2,3»), formatWeight (62.5 → «62,5»,
+     62.0 → «62», 0.01 → «0,01», округление до сотых),
+     roundToHundredths.
+   - Существующие тесты в ExercisesTests,
+     TrainingSessionTests, TemplatesTests должны
+     остаться зелёными (поведение не меняется).
+
+Чего НЕ делать:
+- Не трогать другие фичи, Core/Models/, Core/Networking/,
+  Core/Storage/, Core/Services/.
+- Не менять поведение парсинга (те же правила, что были).
+- Не начинать Task 12.
+
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: где создан WeightFormat, какие
+файлы заменены/удалены, что осталось тонкой обёрткой,
+все старые тесты зелёные, нужна ли ручка (нет).
+```
+
 **Критерий приёмки:** CRUD шаблонов, создание нового шаблона с упражнениями.
 
 ---
