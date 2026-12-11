@@ -2153,39 +2153,352 @@ Type, VoiceOver — хотя бы базово).
 
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
-Не читай backend.
+Не читай backend. Task 10 закрыт — начинаем Task 11.
 
-Реализуй управление шаблонами. Разрешено менять только
-Features/Templates/ и SlogTests/TemplatesTests.swift.
+Реализуй управление шаблонами тренировок (CRUD). Список
+шаблонов уже используется в Task 10 для пикера, но UI
+управления (создание, редактирование, удаление) — это
+Task 11. Просмотра шаблона НЕТ — только список и
+редактирование.
 
-1. TemplatesService:
-   - list (GET /template/)
-   - create / update / delete
-   - getById если нужно
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Features/Templates/ (вся папка;
+  переписать TemplatesView из Task 4, добавить
+  TemplateEditView, TemplatesVM, TemplateEditVM и
+  вспомогательные)
+- frontend/Slog/Slog/Core/Services/TemplatesService.swift
+  (ДОПОЛНИТЬ методами create/update/delete; all() и
+  list() уже есть из Task 10 — не пересоздавать)
+- SlogTests/TemplatesTests.swift (новый файл)
 
-2. TemplatesVM, TemplatesListView (переписать из Task 4):
-   - Список шаблонов с названием, кол-вом упражнений
-   - Pull-to-refresh, 4 состояния
-   - "+" в навбаре → TemplateEditView
-   - Сохранить кнопку-гантель в навбаре (переход на ExercisesView из Task 4)
+Если для UX нужен компонент в Core/UI — не добавляй,
+стоп и changelog.
 
-3. TemplateEditView:
-   - Название шаблона
-   - Список упражнений (как в ActiveTrainingView, но с planned sets/reps/weight)
-   - Добавление упражнений из справочника
-   - Валидация по контракту
-   - Сохранение через PUT/POST
+Контекст из Task 10 (не переоткрывать):
+- TemplatesService в Core/Services/ уже имеет:
+  * all() async throws -> [TrainingTemplate] — GET
+    /trainingtemplate/all/.
+  * list() async throws -> [TrainingTemplateSummary] —
+    GET /user/trainingtemplates/.
+  * get(id:) НЕ добавлять — ручки нет.
+- Модели TrainingTemplate, TrainingTemplateInput,
+  TrainingTemplateSummary, TemplateExercise уже есть
+  в Core/Models/. Не трогать. details — типизированная
+  структура (ExerciseTemplateSchema → TemplateExercise
+  с approach_number, weight, repetitions, rest).
+- ExercisesService (Core/Services/) — для выбора
+  упражнений при создании шаблона.
+- APIClient — только через @Environment(\.apiClient).
+- AppLocale.current = ru_RU, AppCalendar.current.
+- AppError.forbidden нет, 403 → .server(message).
+- Haptics: HapticEngine.success/warning/error.
 
-4. Тесты:
-   - Загрузка / создание / редактирование / удаление шаблона
-   - Сериализация details
+0. Проверь API_CONTRACT.md на наличие POST / PUT /
+   DELETE для шаблонов:
+   - Если ручки есть — используй их (пути, тела,
+     ответы — строго по контракту).
+   - Если ручек нет — СТОП по §5.7 AGENTS.md. Напиши
+     в changelog: «Для Task 11 нужна ручка X: что
+     принимает, что возвращает, зачем». Не угадывай
+     пути, не лезь в backend.
+
+1. TemplatesService — дополнить:
+   - create(_ input: TrainingTemplateInput) async throws
+     -> TrainingTemplate — POST по контракту.
+   - update(_ input: TrainingTemplateInput) async throws
+     -> TrainingTemplate — PUT по контракту (id в теле
+     или в URL — по контракту).
+   - delete(id: Int) async throws — DELETE по контракту.
+   - list() и all() не трогать.
+
+2. TemplatesVM (@Observable @MainActor):
+   - state: ViewState<[TrainingTemplateSummary]>
+   - load() async — с loading (первый вход, retry)
+   - refresh() async — тихий, для pull-to-refresh
+     (не переключает state в loading, при ошибке
+     оставляет данные)
+   - delete(template:) async — удаление, после успеха
+     refresh(), HapticEngine.warning()
+   - Если список пуст — empty state с кнопкой
+     «Создать шаблон».
+
+3. TemplatesView (переписать из Task 4):
+   - Список шаблонов: название, количество упражнений
+     (из details.count, если list() отдаёт; если нет —
+     загрузить all() для счётчика, реши и зафиксируй).
+   - Pull-to-refresh, 4 состояния (loading / loaded /
+     empty / error).
+   - «+» в навбаре → TemplateEditView (create).
+   - Тап на шаблон → TemplateEditView (edit) с
+     загруженными данными. ПРОСМОТРА НЕТ.
+   - Свайп влево на строке → «Удалить» (destructive),
+     алерт подтверждения, HapticEngine.warning(),
+     refresh после успеха. Это единственное место
+     удаления из списка.
+   - Кнопка-гантель в навбаре (если была в Task 4) —
+     переход на ExercisesView, оставить.
+
+4. TemplateEditVM (@Observable @MainActor):
+   - mode: create / edit(templateId: Int)
+   - name: String
+   - exercises: [TemplateExercise] (planned подходы)
+   - load() async для edit — загрузить шаблон (через
+     all() + фильтр по id; list() без details, если
+     понадобится — реши и зафиксируй).
+   - addExercise(_ exercise: Exercise) — добавить
+     упражнение с одним planned подходом по умолчанию:
+     approach_number = 1, weight = 0, repetitions = 1,
+     rest = 1. (repetitions и rest — минимум 1,
+     Pydantic не принимает 0; weight = 0 допустим.)
+   - removeExercise(id:)
+   - addSet(exerciseId:) — добавить planned подход
+     (approach_number = следующий, weight/reps/rest
+     копировать с предыдущего или 0/1/1 — реши).
+   - updateSet(exerciseId:setId:weight:repetitions:rest:)
+   - removeSet(exerciseId:setId:)
+   - save() async — валидация, create или update,
+     HapticEngine.success, при ошибке — .errorAlert
+     с retry, данные не теряются.
+   - delete() async — удаление в режиме edit,
+     HapticEngine.warning, после успеха — сигнал
+     TemplatesVM.refresh() и возврат в список.
+   - Валидация: name не пустое, хотя бы 1 упражнение,
+     у каждого упражнения хотя бы 1 подход,
+     repetitions >= 1, rest >= 1 (weight >= 0).
+     Если контракт требует больше — по контракту.
+   - Есть изменения / нет изменений — сравнение по
+     значению (name, exercises, подходы), как в
+     TrainingDetailVM из Task 10.
+
+5. TemplateEditView:
+   - Название (TextField).
+   - Список упражнений: название, planned подходы
+     (вес, повторения, rest). Для каждого подхода:
+     weight (.decimalPad, кг), repetitions (.numberPad,
+     мин 1), rest (.numberPad, секунды, мин 1).
+   - «Добавить упражнение» → ExercisePickerView.
+     Переиспользовать ExercisePickerView из
+     TrainingSession/ нельзя (кросс-фичевая
+     зависимость). Варианты:
+     * создать свой ExercisePickerView в
+       Features/Templates/ (дублирование, но чисто);
+     * вынести ExercisePickerView в Core/ (правка
+       за пределами Task 11 — стоп и changelog);
+     * переиспользовать через @Environment, если
+       уже так сделано (маловероятно).
+     Реши и зафиксируй в changelog. Я за свой
+     ExercisePickerView в Features/Templates/ с
+     переиспользованием ExercisesService из
+     Core/Services/.
+   - «+ подход» для каждого упражнения.
+   - Свайп на подходе → удалить (если > 1 подхода;
+     последний подход удалить нельзя — минимум 1).
+   - Свайп на упражнении → удалить (если > 1
+     упражнения; последнее нельзя — минимум 1).
+   - Навбар: левый верхний — «Назад». Без изменений →
+     сразу возврат в TemplatesView. С изменениями →
+     .alert «Отменить изменения?» с кнопками
+     «Продолжить редактирование» (.cancel, нативная)
+     и «Выйти без сохранения» (.destructive).
+     Второй — сброс формы, возврат в список, экран
+     не закрывается (как в TrainingDetailVM).
+   - Навбар: правый верхний — галочка «Сохранить»,
+     disabled при loading или невалидных данных.
+   - Внизу — «Удалить шаблон» (destructive, красная),
+     ТОЛЬКО в режиме edit (в create нет). .alert
+     подтверждения «Удалить шаблон?», HapticEngine.warning,
+     после успеха — возврат в TemplatesView, refresh.
+   - HapticEngine.success при сохранении, возврат в
+     TemplatesView, refresh.
+
+6. Тесты (SlogTests/TemplatesTests.swift):
+   - TemplatesService: create/update/delete через
+     подменённую сеть (пути, тела, ответы).
+   - TemplatesVM: load → loaded, empty, error → retry;
+     delete → refresh, ошибка → данные не потеряны.
+   - TemplateEditVM: create → save → POST, список
+     обновился; edit → load → save → PUT; валидация
+     (пустое имя, 0 упражнений, 0 подходов,
+     repetitions = 0, rest = 0, repetitions = 1,
+     rest = 1 — валидно).
+   - addExercise: предзаполнение approach_number = 1,
+     weight = 0, repetitions = 1, rest = 1.
+   - addSet: копирование с предыдущего или 0/1/1
+     (зафиксируй правило).
+   - removeSet/removeExercise: нельзя удалить
+     последний.
+   - «Есть изменения»: сравнение по значению,
+     «Назад» без изменений → сразу список, с
+     изменениями → алерт.
+   - delete в edit → возврат в список, refresh.
+   - Сериализация TrainingTemplateInput в JSON:
+     details с planned подходами (approach_number,
+     weight, repetitions, rest >= 1).
 
 Чего НЕ делать:
-- Не трогать TrainingSession, Calendar, Auth, Core.
+- Не реализовывать Analytics, Heatmap, TrafficLight
+  (Task 12–14).
+- Не трогать Features/TrainingSession/,
+  Features/Calendar/, Features/Auth/,
+  Features/Profile/, Features/Shell/.
+- Не трогать Core/Models/, Core/Networking/,
+  Core/Storage/.
+- Не трогать all() и list() в TemplatesService.
+- Не реализовывать get(id:) для шаблона.
+- Не делать просмотр шаблона — только список и
+  редактирование.
+- Не чинить AppError.forbidden.
+- Не выносить parseWeight/MuscleGroupChipsView в
+  Core/.
 
-Проверка: xcodebuild build + test exit 0.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 
-Changelog: эндпоинты, что проверить.
+Changelog по §8 AGENTS.md: эндпоинты (create/update/
+delete — или стоп по §5.7), как загружается шаблон
+для edit, как реализован ExercisePickerView (свой
+или вынос в Core), правило addSet (копирование или
+0/1/1), валидация (repetitions/rest >= 1), что
+проверить в симуляторе, нужна ли ручка.
+```
+
+## Правки к задаче 11 + мини-задача
+
+**Промпт**
+```
+Правки по Task 11 после ручной проверки. Разрешено менять
+только frontend/Slog/Slog/Features/Templates/ и
+SlogTests/TemplatesTests.swift.
+
+Проблема: при создании шаблона поля подхода предзаполнены
+дефолтами, и пользователю приходится стирать, чтобы
+ввести своё.
+
+Требование: при создании подхода все три поля пустые.
+Обязательны к заполнению только repetitions и rest
+(>= 1). weight может остаться пустым — при сохранении
+пустота превращается в 0. Баннер и подсветка — только
+для repetitions и rest.
+
+1. TemplateExerciseDraft (UI-модель):
+   - weight: Double? — опциональный, при создании nil.
+     Пустой weight допустим, при сохранении nil → 0.
+   - repetitions: Int? — опциональный в UI, при создании
+     nil. Обязателен при сохранении (>= 1).
+   - rest: Int? — опциональный в UI, при создании nil.
+     Обязателен при сохранении (>= 1).
+   - Новое упражнение → один подход: все три = nil.
+   - addSet(exerciseId:): копирует значения с предыдущего
+     подхода, включая nil (если предыдущий weight nil —
+     новый nil; если repetitions nil — новый nil; и т.д.).
+   - Конвертация в TrainingTemplateInput: только после
+     валидации repetitions и rest. weight: nil → 0,
+     non-nil → значение (округление до сотых).
+
+2. TemplateNumberField:
+   - Все три поля могут быть пустыми (placeholder пустой
+     или «—»).
+   - При вводе значение появляется, при очистке — nil.
+   - Для repetitions и rest: при пустом поле — красная
+     рамка (подсветка), потому что обязательны.
+   - Для weight: при пустом поле — БЕЗ подсветки
+     (пустой weight допустим).
+
+3. Валидация при «Сохранить»:
+   - Проверка: у каждого подхода repetitions != nil
+     и >= 1, rest != nil и >= 1. weight не проверяется
+     на заполненность (nil → 0).
+   - Если repetitions или rest пусты:
+     * «Сохранить» disabled;
+     * баннер сверху формы (над списком упражнений):
+       «Заполните повторения и отдых» — появляется,
+       когда есть пустые reps/rest, исчезает, когда
+       всё заполнено. Стиль: жёлтый/оранжевый фон,
+       иконка exclamationmark.triangle.
+     * подсветка: красная рамка (overlay
+       RoundedRectangle stroke .red, lineWidth 1.5)
+       вокруг полей repetitions и rest, у которых
+       nil.
+   - Вес: если пуст — при сохранении уходит 0, никакой
+     ошибки и подсветки.
+
+4. Не трогать:
+   - Валидацию name (не пустое, ≤ 50 символов).
+   - Валидацию weight >= 0 (когда заполнен).
+   - Копирование в addSet (копирует все три, включая nil).
+   - Удаление последнего подхода/упражнения (нельзя).
+   - «Есть изменения», «Назад» с алертом, «Удалить
+     шаблон» внизу — оставить.
+
+5. Тесты (TemplatesTests.swift):
+   - Новое упражнение → один подход: weight = nil,
+     repetitions = nil, rest = nil.
+   - addSet: предыдущий (62.5, 5, 90) → копирует;
+     предыдущий (nil, nil, nil) → все nil;
+     предыдущий (62.5, nil, 90) → weight и rest
+     скопированы, repetitions nil.
+   - Валидация: repetitions = nil → ошибка, rest = nil
+     → ошибка, repetitions = 0 → ошибка, rest = 0 →
+     ошибка. weight = nil + repetitions = 5 + rest = 90
+     → валидно.
+   - Конвертация в TrainingTemplateInput: weight = nil
+     → 0; weight = 62.5 → 62.5; repetitions/rest
+     non-nil.
+   - «Сохранить» disabled при пустых repetitions или
+     rest.
+   - Баннер: флаг hasMissingRequiredFields на уровне
+     VM (repetitions/rest пустые). Если чисто View —
+     зафиксировать в changelog, что только сборка.
+
+В changelog: как хранятся поля (опциональные в драфте,
+все nil при создании), что weight при сохранении
+nil → 0, что repetitions/rest обязательны, как
+реализован баннер (стиль, где), как подсвечиваются
+только reps/rest, что проверить в симуляторе.
+```
+
+## Правки: убрать баннер 
+
+**Промпт**
+```
+Две правки по Task 11.
+
+1. Убрать баннер «Заполните повторения и отдых» из
+   TemplateEditView полностью:
+   - Удалить секцию баннера между названием и списком
+     упражнений (и пустое место, где она была).
+   - Удалить hasMissingRequiredFields из TemplateEditVM,
+     если он использовался только для баннера.
+   - Оставить: «Сохранить» disabled при пустых
+     repetitions/rest, красная рамка вокруг пустых
+     repetitions/rest (isRequired = true), VoiceOver
+     «Не заполнено, обязательное поле».
+   - Вес: пустой — без рамки, при сохранении → 0.
+   - Тесты: убрать проверки флага баннера, остальные
+     (валидация, «Сохранить» disabled, рамки через
+     isRequired) оставить. Если hasMissingRequiredFields
+     удалён — убрать соответствующие тесты.
+
+2. Исправить баг в тестах Task 10
+   (SlogTests/TrainingSessionTests.swift):
+   - Разрешаю минимальную правку: только заменить
+     request.url?.path на
+     request.url?.path(percentEncoded: false) в
+     TemplatesServiceTests (там, где сравнивается
+     путь запроса, два места: /user/trainingtemplates/
+     и /trainingtemplate/all/).
+   - Больше в файле ничего не менять: остальные
+     тесты Task 10 не трогать.
+   - Это чинит ложно-зелёные тесты, которые сейчас
+     не проверяют завершающий слэш.
+   - После правки убедиться, что все тесты зелёные
+     (включая Task 10).
+
+В changelog: что убрал баннер (и флаг), что исправил
+в тестах Task 10 (одна строка, два места), что
+проверить в симуляторе (только рамки, без баннера).
 ```
 
 **Критерий приёмки:** CRUD шаблонов, создание нового шаблона с упражнениями.
