@@ -35,9 +35,25 @@ struct CalendarView: View {
     }
 }
 
+/// Без сетевого слоя создавать тренировку нечем — «+» в этом случае заблокирован.
+private struct CreateChoiceIfAvailable: ViewModifier {
+    let flow: TrainingCreateFlow
+    let apiClient: APIClient?
+    let onSaved: () -> Void
+
+    func body(content: Content) -> some View {
+        if let apiClient {
+            content.trainingCreateChoice(flow, apiClient: apiClient) { _ in onSaved() }
+        } else {
+            content
+        }
+    }
+}
+
 private struct CalendarContentView: View {
     @Bindable var vm: CalendarVM
-    @State private var isCreatePresented = false
+    @Environment(\.apiClient) private var apiClient
+    @State private var createFlow = TrainingCreateFlow()
 
     private static let swipeThreshold: CGFloat = 50
 
@@ -55,29 +71,19 @@ private struct CalendarContentView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    isCreatePresented = true
+                    // На экране календаря выбранной даты обычно нет: selectedDate сразу открывает DayDetail.
+                    createFlow.begin(date: vm.selectedDate ?? Date())
                 } label: {
                     Image(systemName: "plus")
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
                 .accessibilityLabel("Новая тренировка")
+                .disabled(apiClient == nil)
             }
         }
-        .sheet(isPresented: $isCreatePresented) {
-            NavigationStack {
-                EmptyStateView(
-                    systemImage: "figure.strengthtraining.traditional",
-                    title: "Новая тренировка",
-                    subtitle: "В разработке"
-                )
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Закрыть") { isCreatePresented = false }
-                    }
-                }
-            }
-            .presentationDetents([.medium])
-        }
+        .modifier(CreateChoiceIfAvailable(flow: createFlow, apiClient: apiClient) {
+            Task { await vm.refreshCurrentMonth() }
+        })
         .errorAlert($vm.refreshError, onRetry: { Task { await vm.refresh() } })
     }
 

@@ -9,8 +9,8 @@ struct DayDetailView: View {
 
     var body: some View {
         Group {
-            if let vm {
-                DayDetailContentView(vm: vm)
+            if let vm, let apiClient {
+                DayDetailContentView(vm: vm, apiClient: apiClient)
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
@@ -34,13 +34,41 @@ struct DayDetailView: View {
 
 private struct DayDetailContentView: View {
     @Bindable var vm: DayDetailVM
+    let apiClient: APIClient
+
+    @State private var createFlow = TrainingCreateFlow()
 
     var body: some View {
         content
             .navigationDestination(item: $vm.selectedTrainingID) { id in
-                TrainingDetailView(vm: vm, trainingID: id)
+                TrainingDetailView(day: vm, trainingID: id)
+            }
+            .trainingCreateChoice(createFlow, apiClient: apiClient) { _ in
+                Task { await vm.refresh() }
+            }
+            .toolbar {
+                if showsCreateButton {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: createTraining) {
+                            Image(systemName: "plus")
+                                .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
+                        }
+                        .accessibilityLabel("Создать тренировку")
+                    }
+                }
             }
             .errorAlert($vm.refreshError, onRetry: { Task { await vm.refresh() } })
+    }
+
+    private var showsCreateButton: Bool {
+        switch vm.state {
+        case .idle, .loading: return false
+        case .loaded, .empty, .error: return true
+        }
+    }
+
+    private func createTraining() {
+        createFlow.begin(date: vm.date)
     }
 
     @ViewBuilder
@@ -56,8 +84,7 @@ private struct DayDetailContentView: View {
                 systemImage: "calendar.badge.plus",
                 title: "Нет тренировок",
                 subtitle: vm.title,
-                // Создание тренировки появится в Task 9.
-                action: .init(title: "Создать тренировку", isEnabled: false) {}
+                action: .init(title: "Создать тренировку", handler: createTraining)
             )
             .refreshable { await vm.refresh() }
         case .loaded(let trainings):

@@ -1598,48 +1598,541 @@ Changelog: как вынес «Завершить» в safeAreaInset, как
 
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
-Не читай backend.
+Не читай backend. Task 9 закрыт — начинаем Task 10.
 
-Добавь два сценария в TrainingSession:
+Task 10 объединяет три вещи:
+1. Создание тренировки из шаблона.
+2. Редактирование существующей тренировки (включая sRPE,
+   комментарий, время, rest).
+3. Активация создания тренировки за прошлую дату из DayDetailView.
 
-1. Создание из шаблона:
-   - В TrainingHomeView кнопка "Из шаблона" — активна
-   - TemplatePickerView — список шаблонов пользователя (GET /template/)
-   - Тап на шаблон → создаёт ActiveTrainingVM с упражнениями из details
-     шаблона, подходы пустые для заполнения
-   - Дальше — как свободная (Task 9)
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Features/TrainingSession/ (вся папка;
+  дополнить ActiveTrainingVM, TrainingService,
+  TrainingHomeView, добавить TemplatePickerView)
+- frontend/Slog/Slog/Core/Services/TemplatesService.swift
+  (новый файл; сразу в Core, потому что в Task 11 будет
+  второй потребитель)
+- frontend/Slog/Slog/Features/Calendar/CalendarView.swift
+  (только переход на редактирование из DayDetail, если
+  понадобится)
+- frontend/Slog/Slog/Features/Calendar/DayDetailView.swift
+  (кнопка «Создать тренировку» становится активной,
+  переход в ActiveTrainingView с trainingDate = выбранная
+  дата)
+- frontend/Slog/Slog/Features/Calendar/TrainingDetailView.swift
+  (кнопки «Редактировать»/«Удалить», sRPE, комментарий)
+- SlogTests/TrainingSessionTests.swift (дополнить)
+- SlogTests/DayDetailTests.swift (дополнить, если нужно)
 
-2. Редактирование существующей тренировки:
-   - TrainingDetailView → "Редактировать" (сейчас заглушка) →
-     открывает ActiveTrainingVM в режиме редактирования (с загруженными
-     данными существующей тренировки)
-   - Сохранение: PUT /calendar/{date}/{id} (если есть в контракте)
-   - При успехе — обновить DayDetail
+Если для UX нужен компонент в Core/UI — не добавляй,
+стоп и changelog.
 
-Разрешено менять:
-- frontend/Slog/Slog/Features/TrainingSession/
-- frontend/Slog/Slog/Features/Calendar/CalendarView.swift (только переход
-  на edit-режим из DayDetail)
-- frontend/Slog/Slog/Features/Calendar/TrainingDetailView.swift (кнопка
-  "Редактировать" → не заглушка)
-- SlogTests/TrainingSessionTests.swift
+Контекст из Task 9 (не переоткрывать):
+- ActiveTrainingVM уже принимает trainingDate: Date и
+  хранит startTime: Date? (Date() если сегодня, nil иначе).
+  В Task 9 UI для startTime == nil не активировался —
+  теперь активируется.
+- TrainingService.create(_ input: TrainingInput, date: Date)
+  → POST /calendar/{date}/, ответ TrainingWithProgress,
+  наружу training.
+- TrainingHomeVM: screen = start / activeSession / saved(Training).
+  Сессия переживает переключение табов.
+- SaveTrainingSheet: пикер ЧЧ:ММ:СС (wheel) для time,
+  sRPE wheel 1–10 обязателен, comment TextEditor.
+- rest: таймер (галочка → старт → тап → стоп → rest в
+  секундах, min 1).
+- AppConfig: shortTrainingThresholdMinutes = 10,
+  minimumTrainingSeconds = 60.
+- AppLocale.current = ru_RU, AppCalendar.current.
+- AppError.forbidden нет, 403 → .server(message).
+- Модели TrainingTemplate, TrainingTemplateSummary,
+  TemplateExercise, Training, TrainingInput уже есть в
+  Core/Models/. Не трогать.
 
-Требования:
+1. TemplatesService (Core/Services/TemplatesService.swift):
+   - Протокол + live через APIClient.
+   - list() async throws -> [TrainingTemplateSummary] —
+     GET /template/ (по контракту).
+   - get(id:) async throws -> TrainingTemplate — если нужен
+     для деталей шаблона (details с упражнениями).
+   - create/update/delete — НЕ добавлять, это Task 11.
 
-- TrainingService: добавить createFromTemplate(template:date:) и
-  updateTraining(id:input:)
-- ActiveTrainingVM: поддержка режима редактирования (init с готовым
-  Training)
-- Тесты: загрузка шаблона в VM, сохранение изменений (PUT)
+2. TrainingService — дополнить:
+   - update(id: Int, date: Date, input: TrainingInput)
+     async throws -> Training — PUT /calendar/{date}/{id}
+     (метод, путь, тело, ответ — строго по контракту и
+     openapi.json; ответ может быть Training или
+     TrainingWithProgress — проверь и используй фактический).
+   - createFromTemplate(template: TrainingTemplate, date:
+     Date, ...) — если по контракту есть отдельная ручка,
+     используй её. Если нет — собирай TrainingInput локально
+     из template.details и вызывай create(). Зафиксируй
+     решение в changelog.
+
+3. ActiveTrainingVM — режим редактирования:
+   - Новый init(editing training: Training) — trainingDate
+     из training.date, startTime = nil, упражнения и подходы
+     загружены из training.training_details (вес, reps, rest,
+     номера подходов), sRPE и comment из training.
+   - Режим: enum Mode { case create, edit(trainingId: Int) }.
+   - При edit: time инициализируется из training.time
+     (пикер ЧЧ:ММ:СС предзаполнен), startTime = nil.
+   - save() при edit вызывает TrainingService.update,
+     при create — TrainingService.create.
+   - При edit: rest в подходах показывается и редактируется
+     (поле MM:SS, wheel: минуты 0–59, секунды 0–59, min 1).
+     Таймер отдыха в режиме редактирования НЕ используется
+     (прошлая тренировка, замерять нечего).
+   - При create: rest замеряется таймером (как в Task 9).
+   - sRPE и comment: в режиме edit загружаются из training,
+     редактируются в SaveTrainingSheet (или на экране
+     редактирования — см. п.6). В режиме create — как в
+     Task 9.
+
+4. TemplatePickerView (в Features/TrainingSession/):
+   - Список шаблонов через TemplatesService.list().
+   - Каждая строка: название, количество упражнений.
+   - Тап на шаблон → загрузить TrainingTemplate.get(id:)
+     (если list() не отдаёт details) → создать
+     ActiveTrainingVM в режиме create с упражнениями из
+     template.details. Подходы: если в шаблоне есть
+     planned reps/weight (ExerciseTemplateSchema) —
+     предзаполнить ими первый подход каждого упражнения,
+     иначе пустой массив. Зафиксируй решение в changelog.
+   - Пустой список шаблонов — EmptyStateView с текстом
+     «Нет шаблонов» и кнопкой «Создать шаблон» (disabled,
+     Task 11).
+   - Ошибка — ErrorView с retry.
+
+5. TrainingHomeView:
+   - Кнопка «Из шаблона» становится активной. Тап →
+     TemplatePickerView (sheet или push — реши).
+   - После выбора шаблона → ActiveTrainingView в режиме
+     create (как свободная тренировка, но с упражнениями
+     из шаблона).
+
+6. TrainingDetailView (Features/Calendar/) — режимы
+   просмотра и редактирования:
+   - Просмотр (по умолчанию):
+     * Список упражнений с подходами (вес × повторения,
+       rest если есть), сводка (тоннаж, подходы, время),
+       sRPE и comment — показывать если есть.
+     * Правый верхний угол навбара — «Редактировать»
+       (кнопка, не внизу).
+     * Кнопки «Удалить» внизу НЕТ.
+   - Редактирование (после тапа «Редактировать»):
+     * Открывается форма: упражнения/подходы редактируются
+       (вес, reps, rest через MM:SS wheel), время через
+       пикер ЧЧ:ММ:СС (предзаполнен текущим time), sRPE
+       (wheel 1–10), comment (TextEditor).
+     * Левый верхний угол — «Вернуться назад» (кнопка
+       навбара). Тап → .alert «Отменить изменения?»
+       с кнопками «Продолжить редактирование» (.cancel,
+       нативная) и «Выйти без сохранения» (.destructive).
+     * Правый верхний угол — галочка «Сохранить».
+     * Внизу — кнопка «Удалить» (.destructive, красная),
+       удаляет ВСЮ тренировку (DELETE /calendar/{date}/{id}),
+       .alert подтверждения, HapticEngine.warning(), после —
+       возврат в DayDetailView, список обновился через
+       refresh (не load).
+     * После успешного сохранения (PUT) — вернуться в режим
+       просмотра с обновлёнными данными (из ответа сервера),
+       HapticEngine.success.
+     * При ошибке сохранения — .errorAlert с retry, остаёмся
+       в режиме редактирования, данные не теряются.
+
+7. DayDetailView:
+   - Кнопка «Создать тренировку» (сейчас disabled) —
+     становится активной. Тап → ActiveTrainingView с
+     trainingDate = выбранная дата, режим create,
+     startTime = nil (сценарий Б из Task 9).
+   - После сохранения — возврат в DayDetailView, список
+     обновился через refresh.
+
+8. SaveTrainingSheet — дополнить для режима edit:
+   - При edit: time из пикера ЧЧ:ММ:СС (предзаполнен),
+     rest из полей MM:SS подходов, sRPE и comment из формы.
+   - При create: как в Task 9.
+   - Кнопка «Сохранить» disabled при невалидных данных
+     (time < 60, sRPE не выбран, rest < 1 в любом подходе).
+
+9. Тесты:
+   - TemplatesService.list() → [TrainingTemplateSummary],
+     ошибка → AppError.
+   - TemplatePickerView: пустой список, ошибка, выбор
+     шаблона → VM в режиме create с упражнениями из
+     details.
+   - ActiveTrainingVM.init(editing:): загрузка упражнений,
+     подходов, rest, sRPE, comment, time из training.
+   - save() в режиме edit → PUT с правильным id и date,
+     ответ обновляет состояние.
+   - save() в режиме create (из шаблона) → POST.
+   - rest в режиме edit: поле MM:SS, валидация min 1,
+     сериализация в TrainingInput.
+   - time в режиме edit: пикер предзаполнен, изменение
+     уходит в PUT.
+   - sRPE и comment в edit: загрузка, изменение,
+     сериализация.
+   - Режим просмотра TrainingDetailView: sRPE и comment
+     показываются если есть.
+   - «Отменить изменения?»: cancel → остаёмся, destructive
+     → выходим без сохранения.
+   - «Удалить» в edit → DELETE, возврат в DayDetail,
+     список обновился (refresh).
 
 Чего НЕ делать:
-- Не трогать другие Features, Core, Auth.
-- Не реализовывать управление шаблонами (Task 11).
+- Не реализовывать управление шаблонами (CRUD шаблонов —
+  Task 11). Только list() и get() для выбора.
+- Не реализовывать draft-защиту (Task 15).
+- Не чинить AppError.forbidden (техдолг).
+- Не выносить parseWeight и MuscleGroupChipsView в Core/
+  (техдолг).
+- Не реализовывать один активный таймер отдыха (отложено).
+- Не трогать Core/Models/, Core/Networking/, Core/Storage/.
+- Не трогать Features/Exercises/, Features/Auth/,
+  Features/Profile/, Features/Shell/ (кроме случая, если
+  для TemplatePickerView нужен push из TrainingHomeView —
+  тогда минимальная правка).
 
-Проверка: xcodebuild build + test exit 0.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 
-Changelog: как работает edit-режим, что проверить.
+Changelog по §8 AGENTS.md: эндпоинты (create, update,
+template list/get), как собрал TrainingInput из шаблона
+(предзаполнение подходов), как работает режим edit
+(загрузка, rest MM:SS, time пикер, sRPE/comment),
+как реализованы кнопки в TrainingDetailView (навбар,
+алерт «Отменить изменения?», удаление внизу), какие
+тесты, что проверить в симуляторе, нужна ли ручка,
+которой нет.
 ```
+
+**Возник вопрос:
+В строке пикера нужно «название + количество упражнений», но GET /user/trainingtemplates/
+(TrainingTemplateSummary) отдаёт только {id, name}. GET /trainingtemplate/fid}/ нет - детали только
+из GET /trainingtemplate/all/ (там name + details). Как грузить пикер?**
+
+**Промпт ответ:**
+```
+Решение: грузить all() одним запросом (как вариант 1),
+но в строке показывать ТОЛЬКО название шаблона, без
+количества упражнений. Количество — излишне, убираем.
+
+TemplatesService:
+- all() async throws -> [TrainingTemplate] — GET
+  /trainingtemplate/all/. Используется в TemplatePickerView.
+- list() async throws -> [TrainingTemplateSummary] — GET
+  /user/trainingtemplates/. Оставить в сервисе, но в Task 10
+  UI не использует (Task 11).
+- get(id:) НЕ добавлять.
+
+TemplatePickerView:
+- Грузит all() одним запросом при открытии.
+- Строка: только name (без счётчика упражнений).
+- Тап → сразу TrainingTemplate с details, второй запрос
+  не нужен, ActiveTrainingVM создаётся из details.
+- Loading / empty / error — стандартные состояния
+  (SkeletonListView / EmptyStateView / ErrorView из
+  Core/UI).
+
+В changelog: почему all() вместо list()+get(), почему
+без счётчика упражнений, что list() оставлен для Task 11.
+```
+
+**Возник 2 вопрос:
+В шаблоне у каждого упражнения массив sets (approach_number, weight, repetitions, rest), а не одно «плановое» значение. Как предзаполнять сессию?**
+
+**Промпт ответ:**
+```
+Решение: вариант 1 (все подходы шаблона).
+
+При создании тренировки из шаблона:
+- Каждый подход шаблона (ExerciseTemplateSchema.sets)
+  превращается в отдельный SessionSet с weight и
+  repetitions из шаблона.
+- approach_number пересчитывается с 1 (служебное,
+  не показывается пользователю как поле).
+- rest из шаблона НЕ берём — замеряется таймером
+  (как в Task 9). Если таймер не запускали — rest = 1.
+- Подходы создаются в состоянии «не отмечен»,
+  таймер idle. Пользователь отмечает галочкой по мере
+  выполнения.
+- Если у упражнения в шаблоне 0 подходов (не должно
+  быть, но на всякий случай) — создать пустой массив,
+  пользователь жмёт «+ Подход».
+
+Про создание шаблона (минимум 1 подход, значения по
+умолчанию approach_number=1, weight=0, repetitions=0,
+rest=0) — это Task 11, не Task 10. В Task 10 шаблон
+уже существует с подходами, мы их только загружаем.
+
+В changelog: как предзаполняются подходы, что rest
+из шаблона не берётся, что approach_number
+пересчитывается.
+```
+
+**Возник вопрос:
+Режимы просмотр/редактирование, алерт «Отменить изменения?», удаление+refresh и показ данных из ответа PUT нужно покрыть тестами, значит нужен VM. DayDetailVM.swift и новые файлы в Calendar/ в списке разрешённых нет. Куда положить?**
+
+**Промпт:**
+```
+Решение: вариант 1. Новый файл
+Features/Calendar/TrainingDetailVM.swift — разрешён
+(расширение списка разрешённых файлов Task 10,
+обосновано необходимостью тестов экрана).
+
+TrainingDetailVM:
+- @Observable @MainActor final class.
+- Режим: enum Mode { case view, edit }.
+- state: ViewState<Training> (или TrainingWithProgress —
+  по факту ответа).
+- Алерты: showDiscardAlert: Bool (для «Отменить
+  изменения?»), showDeleteAlert: Bool.
+- save() — вызывает ActiveTrainingVM(editing:).save()
+  или TrainingService.update, обновляет state из ответа
+  PUT (показываем серверные значения, не локальные).
+- delete() — вызывает DayDetailVM.delete (или
+  TrainingService.delete напрямую, если DayDetailVM
+  не даёт нужного API), после успеха — сигнал
+  DayDetailVM.refresh() (или возврат с флагом
+  needsRefresh, как в Task 6.1).
+- discardChanges() — сброс режима edit без сохранения.
+- DayDetailVM НЕ менять (кроме, если нужно добавить
+  метод refresh — тогда минимальная правка, отметить
+  в changelog).
+
+TrainingDetailView:
+- Тонкая View, принимает @Bindable var vm:
+  TrainingDetailVM.
+- Вся логика режимов, алертов, save/delete — в VM.
+- Тесты — на TrainingDetailVM в
+  SlogTests/DayDetailTests.swift (или новый
+  TrainingDetailTests.swift, если так чище —
+  реши и зафиксируй).
+
+В changelog: почему TrainingDetailVM в Calendar/,
+что изменил в DayDetailVM (если что-то), где тесты.
+```
+
+**Проблемы, с которыми столкнулся при тестировании:
+1. Таймер не идёт при создании из DayDetail на сегодня;
+2. Выбор «свободная / из шаблона» при создании из DayDetail;
+3. Вопрос агента про «+» в CalendarView.**
+
+**Промпт ответ:**
+```
+Правки по Task 10 после ручной проверки. Разрешено менять:
+- frontend/Slog/Slog/Features/TrainingSession/
+- frontend/Slog/Slog/Features/Calendar/CalendarView.swift
+  (только подключение «+» к созданию — см. п.2)
+- frontend/Slog/Slog/Features/Calendar/DayDetailView.swift
+- frontend/Slog/Slog/Features/Calendar/TrainingDetailView.swift
+  (если нужно для п.1)
+- SlogTests/TrainingSessionTests.swift,
+  SlogTests/DayDetailTests.swift (обновить/дополнить)
+
+1. Баг: таймер не идёт при создании тренировки на СЕГОДНЯ
+   из DayDetailView.
+   Причина: в Task 10 было решено «создание из DayDetail
+   даже за сегодня — без таймера». Это неверно.
+   Правило: startTime = Date() если
+   AppCalendar.current.isDateInToday(trainingDate),
+   независимо от точки входа (TrainingHomeView или
+   DayDetailView). startTime = nil только если дата
+   не сегодня. То же для создания из шаблона.
+   Если пользователь вносит сегодняшнюю тренировку
+   задним числом — он поправит время в пикере
+   SaveTrainingSheet (пикер показывается и при
+   time < 10 мин, и при startTime == nil).
+
+2. Создание тренировки из DayDetailView — выбор
+   «Свободная / Из шаблона», как на TrainingHomeView.
+   - Новый компонент TrainingCreateChoiceSheet
+     (в Features/TrainingSession/): .confirmationDialog
+     с двумя кнопками «Свободная тренировка» и
+     «Из шаблона».
+   - DayDetailView: тап «+» в навбаре или «Создать
+     тренировку» в empty state → TrainingCreateChoiceSheet
+     с trainingDate = выбранная дата. Выбор:
+     * «Свободная» → ActiveTrainingView в режиме create
+       с trainingDate.
+     * «Из шаблона» → TemplatePickerView → выбор
+       шаблона → ActiveTrainingView в режиме create
+       с trainingDate и упражнениями из шаблона.
+   - «Из шаблона» не блокируется на уровне диалога:
+     если шаблонов нет, TemplatePickerView покажет
+     пустое состояние «Нет шаблонов».
+   - CalendarView: «+» в навбаре (сейчас ведёт на
+     заглушку «В разработке») → тот же
+     TrainingCreateChoiceSheet с trainingDate = сегодня
+     (или выбранная в календаре дата, если есть
+     selectedDate; если нет — сегодня). Использовать
+     тот же компонент, не дублировать логику.
+   - После сохранения — возврат в DayDetailView или
+     CalendarView (откуда пришли), refresh.
+
+3. Тесты:
+   - startTime = Date() для trainingDate = сегодня,
+     независимо от точки входа (DayDetailView,
+     CalendarView, TrainingHomeView).
+   - startTime = nil для trainingDate = прошлая дата.
+   - TrainingCreateChoiceSheet: выбор «Свободная» →
+     ActiveTrainingView create; «Из шаблона» →
+     TemplatePickerView.
+   - CalendarView «+» → TrainingCreateChoiceSheet
+     (если тестируется на уровне VM — иначе
+     зафиксировать в changelog, что только сборка).
+
+В changelog: как исправил startTime (единое правило
+isDateInToday), как реализовал TrainingCreateChoiceSheet
+(общий для DayDetail и Calendar), что проверить
+в симуляторе (таймер при создании на сегодня из
+DayDetail и Calendar, выбор свободная/из шаблона).
+```
+
+**Возникла проблема с модальным окном при создании тренировки из календаря.**
+
+Промпт правка:
+```
+Правка по Task 10 после ручной проверки. Разрешено менять:
+- frontend/Slog/Slog/Features/TrainingSession/
+  (TrainingCreateChoiceSheet.swift → переписать)
+- frontend/Slog/Slog/Features/Calendar/DayDetailView.swift,
+  CalendarView.swift (только если меняется способ
+  вызова — сам вызов остаётся)
+- SlogTests/TrainingSessionTests.swift (обновить, если
+  нужно)
+
+Проблема: TrainingCreateChoiceSheet реализован как
+.confirmationDialog (action sheet снизу, «язычок»).
+Для выбора «Свободная / Из шаблона» это выглядит
+неуместно, особенно для прошлых дней.
+
+Требование: заменить на центральный модальный overlay
+(баннер поверх всего, затемнение фона), как кастомный
+алерт.
+
+Реализация:
+- Новый компонент TrainingCreateChoiceOverlay
+  (в Features/TrainingSession/, заменить
+  TrainingCreateChoiceSheet или переписать его).
+- ZStack поверх экрана:
+  * затемнение: Color.black.opacity(0.4), игнорирует
+    safe area, перехватывает тапы (onTapGesture →
+    закрыть без выбора);
+  * центральная карточка: RoundedRectangle (радиус 16),
+    фон .regularMaterial или системный, padding 24;
+  * заголовок «Новая тренировка» (headline);
+  * подзаголовок с датой (subheadline, .secondary) —
+    формат как в DayTitleFormatter;
+  * две кнопки в столбик:
+    - «Свободная тренировка» (borderedProminent,
+      акцентная, полная ширина);
+    - «Из шаблона» (bordered, полная ширина).
+- Тап по затемнённому фону → закрыть overlay без
+  выбора (onDismiss).
+- Анимация появления: opacity 0 → 1, scale 0.95 → 1.0,
+  .easeOut, 0.2 сек. Закрытие: opacity 1 → 0, 0.15 сек.
+- Accessibility:
+  * на карточке .accessibilityAddTraits(.isModal);
+  * фоновый контент (за затемнением) — скрыть от
+    VoiceOver через .accessibilityHidden(true);
+  * фокус на первую кнопку при появлении
+    (@AccessibilityFocusState);
+  * кнопки с accessibilityLabel, если текст не
+    очевиден.
+- Вызов: DayDetailView и CalendarView показывают
+  overlay через @State (showCreateChoice: Bool) или
+  через VM TrainingCreateFlow. Способ — как удобнее,
+  но не .sheet и не .confirmationDialog.
+- После выбора «Свободная» → закрыть overlay →
+  ActiveTrainingView (create). «Из шаблона» → закрыть
+  overlay → TemplatePickerView → после выбора шаблона
+  → ActiveTrainingView (create). Логика
+  TrainingCreateFlow сохраняется, меняется только
+  визуальный контейнер.
+
+Тесты:
+- TrainingCreateFlow: выбор «Свободная» / «Из шаблона» /
+  закрытие по фону (dismiss без выбора) — на уровне VM
+  (если overlay тестируется через VM). Если overlay —
+  чисто View, зафиксировать в changelog, что только
+  сборка.
+
+В changelog: как реализован overlay (ZStack,
+затемнение, карточка), как работает
+tap-outside-to-dismiss, что с accessibility,
+что проверить в симуляторе (тёмная тема, Dynamic
+Type, VoiceOver — хотя бы базово).
+```
+
+**Модальное окно выглядит ненативно. Принято решение изменить его.**
+
+**Промпт**
+
+```
+Правка по Task 10. Разрешено менять:
+- frontend/Slog/Slog/Features/TrainingSession/
+  (TrainingCreateChoiceSheet.swift и TrainingCreateFlow.swift,
+  если нужно)
+- frontend/Slog/Slog/Features/Calendar/DayDetailView.swift,
+  CalendarView.swift (только способ показа — сам вызов
+  остаётся)
+- SlogTests/TrainingSessionTests.swift (обновить, если
+  нужно)
+
+Проблема: TrainingCreateChoiceSheet реализован как
+кастомный overlay — выглядит ненативно (не как системный
+алерт iOS).
+
+Требование: заменить на системный .alert с тремя
+кнопками. Никакого кастомного overlay, ZStack,
+затемнения, анимаций — только .alert.
+
+Реализация:
+- В DayDetailView и CalendarView: @State
+  showCreateChoice: Bool (или через TrainingCreateFlow,
+  как удобнее — главное, не кастомный overlay).
+- .alert("Новая тренировка", isPresented: $showCreateChoice,
+  presenting: trainingDate) { date in
+    Button("Свободная тренировка") { ... }
+    Button("Из шаблона") { ... }
+    Button("Отмена", role: .cancel) { }
+  } message: { date in
+    Text("Выберите тип тренировки на \(форматированная
+    дата)")  // дата через DayTitleFormatter или
+    // аналогичный форматтер, AppLocale
+  }
+- «Свободная тренировка» → закрыть алерт →
+  ActiveTrainingView (create) с trainingDate.
+- «Из шаблона» → закрыть алерт → TemplatePickerView
+  → после выбора шаблона → ActiveTrainingView
+  (create) с trainingDate и упражнениями из шаблона.
+- «Отмена» (.cancel) → закрыть, ничего не делать.
+- Логика TrainingCreateFlow сохраняется, меняется
+  только визуальный контейнер (alert вместо overlay).
+- Удалить TrainingCreateChoiceSheet.swift (или
+  переписать его как обёртку над .alert, если так
+  чище — реши и зафиксируй).
+- Кастомный overlay (ZStack, затемнение, карточка,
+  анимация) — удалить полностью.
+
+Тесты:
+- TrainingCreateFlow: выбор «Свободная» / «Из шаблона»
+  / «Отмена» (dismiss без выбора) — на уровне VM.
+- Если алерт — чисто View-обёртка, зафиксировать
+  в changelog, что только сборка подтверждает
+  показ.
+
+В changelog: как заменил overlay на .alert, какие
+кнопки (три, с «Отмена»), что проверить в симуляторе
+(алерт на сегодня и прошлой дате, обе кнопки,
+«Отмена»).
+```
+
 
 **Критерий приёмки:** создание тренировки из шаблона, редактирование
 существующей тренировки (прошлой даты — тоже).

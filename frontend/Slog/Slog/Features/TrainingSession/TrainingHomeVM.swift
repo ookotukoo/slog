@@ -18,6 +18,7 @@ final class TrainingHomeVM {
     /// Хранится до ухода с таба; пока идёт новая сессия — не показывается, но и не удаляется.
     private(set) var lastSavedTraining: Training?
     var isSessionPresented = false
+    var isTemplatePickerPresented = false
 
     @ObservationIgnored private let now: () -> Date
 
@@ -37,6 +38,36 @@ final class TrainingHomeVM {
             activeSession = ActiveTrainingVM(trainingDate: now(), service: service, now: now)
         }
         isSessionPresented = true
+    }
+
+    func showTemplatePicker() {
+        guard activeSession == nil else { return }
+        isTemplatePickerPresented = true
+    }
+
+    /// Сессия создаётся сразу, а открывается после закрытия шита (`templatePickerDidDismiss`):
+    /// push во время анимации закрытия шита SwiftUI может проигнорировать.
+    func startTemplateTraining(
+        _ template: TrainingTemplate,
+        exerciseName: (Int) -> String,
+        service: any TrainingService
+    ) {
+        if activeSession == nil {
+            activeSession = ActiveTrainingVM(
+                trainingDate: now(),
+                template: template,
+                exerciseName: exerciseName,
+                service: service,
+                now: now
+            )
+        }
+        isTemplatePickerPresented = false
+    }
+
+    func templatePickerDidDismiss() {
+        if activeSession != nil {
+            isSessionPresented = true
+        }
     }
 
     func resumeSession() {

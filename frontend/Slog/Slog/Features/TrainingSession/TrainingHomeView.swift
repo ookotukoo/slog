@@ -32,6 +32,16 @@ private struct TrainingHomeContentView: View {
             .padding(Theme.Spacing.m)
         }
         .navigationTitle("Тренировка")
+        .sheet(isPresented: $vm.isTemplatePickerPresented, onDismiss: vm.templatePickerDidDismiss) {
+            TemplatePickerView(apiClient: apiClient) { template, exerciseName in
+                guard let apiClient else { return }
+                vm.startTemplateTraining(
+                    template,
+                    exerciseName: exerciseName,
+                    service: LiveTrainingService(client: apiClient)
+                )
+            }
+        }
         .navigationDestination(isPresented: $vm.isSessionPresented) {
             if let session = vm.activeSession {
                 ActiveTrainingView(
@@ -69,17 +79,15 @@ private struct TrainingHomeContentView: View {
             .buttonStyle(.borderedProminent)
             .disabled(apiClient == nil)
 
-            Button {} label: {
-                VStack(spacing: Theme.Spacing.xxs) {
-                    Text("Из шаблона")
-                        .font(Theme.Font.headline)
-                    Text("В разработке")
-                        .font(Theme.Font.caption)
-                }
-                .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
+            Button {
+                vm.showTemplatePicker()
+            } label: {
+                Text("Из шаблона")
+                    .font(Theme.Font.headline)
+                    .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
             }
             .buttonStyle(.bordered)
-            .disabled(true)
+            .disabled(apiClient == nil)
         }
     }
 

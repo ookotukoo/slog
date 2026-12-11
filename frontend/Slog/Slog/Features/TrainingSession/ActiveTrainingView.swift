@@ -1,7 +1,16 @@
 import SwiftUI
 
 struct ActiveTrainingView: View {
+    /// Как уйти с экрана, не сохраняя.
+    enum ExitStyle {
+        /// Таб «Тренировка»: сессия живёт дальше, удалить — корзиной.
+        case collapse
+        /// Тренировка за выбранный день: сессию негде хранить, уход = отказ от неё.
+        case cancel
+    }
+
     @Bindable var vm: ActiveTrainingVM
+    var exitStyle: ExitStyle = .collapse
     let onSaved: (Training) -> Void
     let onDiscard: () -> Void
 
@@ -11,12 +20,12 @@ struct ActiveTrainingView: View {
     @State private var collapsedExerciseIds: Set<Int> = []
     @State private var isPickerPresented = false
     @State private var isSaveSheetPresented = false
-    @State private var exercisePendingRemoval: SessionExercise?
     @State private var isDiscardAlertPresented = false
+    @State private var exercisePendingRemoval: SessionExercise?
 
     var body: some View {
         content
-            .navigationTitle("Свободная тренировка")
+            .navigationTitle(vm.title)
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
             .toolbar { toolbar }
@@ -51,22 +60,6 @@ struct ActiveTrainingView: View {
             } message: {
                 Text("Данные будут потеряны")
             }
-            .alert(
-                "Удалить упражнение?",
-                isPresented: Binding(
-                    get: { exercisePendingRemoval != nil },
-                    set: { if !$0 { exercisePendingRemoval = nil } }
-                ),
-                presenting: exercisePendingRemoval
-            ) { exercise in
-                Button("Отмена", role: .cancel) {}
-                Button("Удалить", role: .destructive) {
-                    HapticEngine.warning()
-                    vm.removeExercise(id: exercise.id)
-                }
-            } message: { exercise in
-                Text("«\(exercise.name)» и все его подходы будут удалены.")
-            }
     }
 
     // MARK: - Content
@@ -82,103 +75,18 @@ struct ActiveTrainingView: View {
             )
         } else {
             List {
-                ForEach(vm.exercises) { exercise in
-                    exerciseSection(exercise)
-                }
-                Section {
-                    Button {
-                        isPickerPresented = true
-                    } label: {
-                        Label("Добавить упражнение", systemImage: "plus.circle.fill")
-                            .font(Theme.Font.headline)
-                            .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
-                    }
-                }
+                SessionExerciseSections(
+                    vm: vm,
+                    focus: $focusedField,
+                    collapsedExerciseIds: $collapsedExerciseIds,
+                    exercisePendingRemoval: $exercisePendingRemoval,
+                    onAddExercise: { isPickerPresented = true }
+                )
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .exerciseRemovalAlert($exercisePendingRemoval, vm: vm)
         }
-    }
-
-    private func exerciseSection(_ exercise: SessionExercise) -> some View {
-        let isExpanded = !collapsedExerciseIds.contains(exercise.id)
-        return Section {
-            if isExpanded {
-                ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { offset, set in
-                    SetRowView(vm: vm, exerciseId: exercise.id, set: set, number: offset + 1, focus: $focusedField)
-                }
-                .onDelete { offsets in
-                    for index in offsets {
-                        vm.removeSet(exerciseId: exercise.id, setId: exercise.sets[index].id)
-                    }
-                }
-                Button {
-                    vm.addSet(exerciseId: exercise.id)
-                } label: {
-                    Label("Подход", systemImage: "plus")
-                        .font(Theme.Font.headline)
-                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
-                }
-                .accessibilityLabel("Добавить подход: \(exercise.name)")
-            }
-        } header: {
-            exerciseHeader(exercise, isExpanded: isExpanded)
-        }
-    }
-
-    private func exerciseHeader(_ exercise: SessionExercise, isExpanded: Bool) -> some View {
-        HStack(spacing: Theme.Spacing.xs) {
-            Button {
-                withAnimation {
-                    if isExpanded {
-                        collapsedExerciseIds.insert(exercise.id)
-                    } else {
-                        collapsedExerciseIds.remove(exercise.id)
-                    }
-                }
-            } label: {
-                HStack(spacing: Theme.Spacing.xs) {
-                    Image(systemName: "chevron.right")
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.name)
-                            .font(Theme.Font.headline)
-                            .foregroundStyle(Theme.Palette.primary)
-                            .textCase(nil)
-                            .multilineTextAlignment(.leading)
-                        Text(exerciseSubtitle(exercise))
-                            .font(Theme.Font.caption)
-                            .foregroundStyle(Theme.Palette.secondary)
-                            .textCase(nil)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: Theme.Size.minTapTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(exercise.name)
-            .accessibilityValue(isExpanded ? "Развёрнуто" : "Свёрнуто")
-
-            Button {
-                focusedField = nil
-                exercisePendingRemoval = exercise
-            } label: {
-                Image(systemName: "trash")
-                    .frame(width: Theme.Size.minTapTarget, height: Theme.Size.minTapTarget)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.Palette.destructive)
-            .accessibilityLabel("Удалить упражнение \(exercise.name)")
-        }
-    }
-
-    private func exerciseSubtitle(_ exercise: SessionExercise) -> String {
-        let counted = exercise.countedSets
-        guard !counted.isEmpty else { return "Нет подходов" }
-        let tonnage = counted.reduce(0) { $0 + $1.weight * Double($1.reps) }
-        return "Подходов: \(counted.count) · \(TrainingSessionFormat.weight(TrainingSessionFormat.roundedWeight(tonnage)))"
     }
 
     // MARK: - Bars
@@ -243,25 +151,39 @@ struct ActiveTrainingView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                dismiss()
-            } label: {
-                Label("Свернуть", systemImage: "chevron.down")
-                    .labelStyle(.titleAndIcon)
+        switch exitStyle {
+        case .collapse:
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Label("Свернуть", systemImage: "chevron.down")
+                        .labelStyle(.titleAndIcon)
+                }
+                .accessibilityHint("Тренировка продолжится, вернуться можно с экрана «Тренировка»")
             }
-            .accessibilityHint("Тренировка продолжится, вернуться можно с экрана «Тренировка»")
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                focusedField = nil
-                isDiscardAlertPresented = true
-            } label: {
-                Image(systemName: "trash")
-                    .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    focusedField = nil
+                    isDiscardAlertPresented = true
+                } label: {
+                    Image(systemName: "trash")
+                        .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
+                }
+                .tint(Theme.Palette.destructive)
+                .accessibilityLabel("Удалить тренировку")
             }
-            .tint(Theme.Palette.destructive)
-            .accessibilityLabel("Удалить тренировку")
+        case .cancel:
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Отмена") {
+                    focusedField = nil
+                    if vm.hasChanges {
+                        isDiscardAlertPresented = true
+                    } else {
+                        onDiscard()
+                    }
+                }
+            }
         }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()

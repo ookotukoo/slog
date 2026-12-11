@@ -651,7 +651,582 @@ struct NumericFieldEditingTests {
     }
 }
 
+// MARK: - Task 10: шаблоны
+
+@Suite(.serialized)
+struct TemplatesServiceTests {
+
+    @Test func listDecodesSummaries() async throws {
+        TemplatesStubURLProtocol.setHandler { request in
+            #expect(request.url?.path == "/user/trainingtemplates/")
+            #expect(request.httpMethod == "GET")
+            return (200, #"[{"id": 1, "name": "Ноги"}, {"id": 2, "name": "Спина"}]"#)
+        }
+
+        let list = try await LiveTemplatesService(client: TemplatesStubURLProtocol.makeClient()).list()
+
+        #expect(list == [TrainingTemplateSummary(id: 1, name: "Ноги"), TrainingTemplateSummary(id: 2, name: "Спина")])
+    }
+
+    @Test func listNotFoundIsEmpty() async throws {
+        TemplatesStubURLProtocol.setHandler { _ in (404, #"{"detail": "Нет шаблонов"}"#) }
+
+        let list = try await LiveTemplatesService(client: TemplatesStubURLProtocol.makeClient()).list()
+
+        #expect(list.isEmpty)
+    }
+
+    @Test func listServerErrorIsAppError() async {
+        TemplatesStubURLProtocol.setHandler { _ in (500, "Internal Server Error") }
+
+        await #expect(throws: AppError.self) {
+            try await LiveTemplatesService(client: TemplatesStubURLProtocol.makeClient()).list()
+        }
+    }
+
+    @Test func allDecodesDetails() async throws {
+        TemplatesStubURLProtocol.setHandler { request in
+            #expect(request.url?.path == "/trainingtemplate/all/")
+            return (200, #"""
+            [{"id": 3, "name": "Жим", "user_id": 7, "details": [
+              {"exercise_id": 10, "sets": [{"approach_number": 1, "weight": 60, "repetitions": 10, "rest": 90}]}
+            ]}]
+            """#)
+        }
+
+        let templates = try await LiveTemplatesService(client: TemplatesStubURLProtocol.makeClient()).all()
+
+        #expect(templates.count == 1)
+        #expect(templates[0].details[0].sets[0] == ExerciseSet(approachNumber: 1, weight: 60, repetitions: 10, rest: 90))
+    }
+
+    @Test func requestsMatchContract() {
+        #expect(LiveTemplatesService.listRequest.method == .get)
+        #expect(LiveTemplatesService.listRequest.path == "/user/trainingtemplates/")
+        #expect(LiveTemplatesService.allRequest.method == .get)
+        #expect(LiveTemplatesService.allRequest.path == "/trainingtemplate/all/")
+    }
+}
+
+@MainActor
+struct TemplatePickerVMTests {
+
+    @Test func emptyList() async {
+        let vm = TemplatePickerVM(service: StubTemplatesService(.success([])), exercisesService: StubExercisesService(exercises: []))
+
+        await vm.load()
+
+        #expect(vm.state == .empty)
+    }
+
+    @Test func errorState() async {
+        let vm = TemplatePickerVM(service: StubTemplatesService(.failure(.network)), exercisesService: StubExercisesService(exercises: []))
+
+        await vm.load()
+
+        #expect(vm.state == .error(.network))
+    }
+
+    @Test func loadedSortedByNameWithExerciseNames() async {
+        let second = TrainingTemplate(id: 9, name: "абв", userId: 7, details: [])
+        let vm = TemplatePickerVM(
+            service: StubTemplatesService(.success([.push, second])),
+            exercisesService: StubExercisesService(exercises: [.bench])
+        )
+
+        await vm.load()
+
+        #expect(vm.state == .loaded([second, .push]))
+        #expect(vm.exerciseName(for: Exercise.bench.id) == "Жим лёжа")
+        #expect(vm.exerciseName(for: 99) == "Упражнение №99")
+    }
+
+    @Test func pickingTemplateStartsCreateSessionWithTemplateExercises() throws {
+        let clock = TestClock()
+        let home = TrainingHomeVM(now: { clock.now })
+        home.showTemplatePicker()
+        #expect(home.isTemplatePickerPresented)
+
+        home.startTemplateTraining(.push, exerciseName: { $0 == Exercise.bench.id ? "Жим лёжа" : "Присед" }, service: StubTrainingService())
+        #expect(!home.isTemplatePickerPresented)
+        #expect(!home.isSessionPresented)
+        home.templatePickerDidDismiss()
+
+        #expect(home.isSessionPresented)
+        let session = try #require(home.activeSession)
+        #expect(session.mode == .create)
+        #expect(session.title == "Жим")
+        #expect(session.usesRestTimer)
+        #expect(session.exercises.map(\.id) == [Exercise.bench.id, Exercise.squat.id])
+        #expect(session.exercises.map(\.name) == ["Жим лёжа", "Присед"])
+    }
+
+    @Test func dismissingPickerWithoutChoiceDoesNotOpenSession() {
+        let home = TrainingHomeVM()
+        home.showTemplatePicker()
+        home.isTemplatePickerPresented = false
+
+        home.templatePickerDidDismiss()
+
+        #expect(home.activeSession == nil)
+        #expect(!home.isSessionPresented)
+    }
+}
+
+@MainActor
+struct TemplateSessionTests {
+
+    /// Все подходы шаблона по порядку approach_number; отдых шаблона не берётся; не отмечены.
+    @Test func templateSetsArePrefilledWithoutRest() {
+        let clock = TestClock()
+        let vm = ActiveTrainingVM(trainingDate: clock.now, template: .push, service: StubTrainingService(), now: { clock.now })
+
+        let bench = vm.exercises[0].sets
+        #expect(bench.map(\.weight) == [60, 70])
+        #expect(bench.map(\.reps) == [10, 8])
+        #expect(bench.allSatisfy { $0.rest == 0 && $0.restTimerState == .idle && !$0.isCompleted })
+        #expect(vm.exercises[1].sets.isEmpty)
+        #expect(vm.totalWeight == 1160)
+    }
+
+    @Test func templateSaveSendsPostWithRenumberedSets() async throws {
+        let clock = TestClock()
+        let service = StubTrainingService(results: [.success(.serverResponse)])
+        let vm = ActiveTrainingVM(trainingDate: clock.now, template: .push, service: service, now: { clock.now })
+        clock.advance(30 * 60)
+
+        await vm.save(sRPE: 8, comment: nil)
+
+        #expect(vm.state == .loaded(.serverResponse))
+        #expect(await service.updated.isEmpty)
+        let sent = try #require(await service.sent.first)
+        #expect(sent.date == clock.start)
+        #expect(sent.input.time == 30 * 60)
+        #expect(sent.input.trainingDetails.count == 1)
+        #expect(sent.input.trainingDetails[0].sets == [
+            ExerciseSet(approachNumber: 1, weight: 60, repetitions: 10, rest: 1),
+            ExerciseSet(approachNumber: 2, weight: 70, repetitions: 8, rest: 1)
+        ])
+    }
+
+    @Test func pastDateTemplateStartsRestAtOneSecond() {
+        let clock = TestClock()
+        let vm = ActiveTrainingVM(
+            trainingDate: clock.now.addingTimeInterval(-3 * 86_400), template: .push,
+            service: StubTrainingService(), now: { clock.now }
+        )
+
+        #expect(!vm.usesRestTimer)
+        #expect(vm.exercises[0].sets.map(\.rest) == [1, 1])
+    }
+}
+
+// MARK: - Task 10: отдых без таймера
+
+@MainActor
+struct ManualRestTests {
+
+    @Test func todayUsesTimerAndIgnoresManualRest() throws {
+        let (vm, _, _) = makeSession()
+        vm.addExercise(.bench)
+        let set = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: set, seconds: 90)
+
+        #expect(vm.usesRestTimer)
+        #expect(vm.exercises[0].sets[0].rest == 0)
+        #expect(!vm.hasInvalidRest)
+    }
+
+    @Test func pastDateCopiesRestOfPreviousSet() {
+        let vm = makePastSession()
+        vm.addExercise(.bench)
+        let first = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+        #expect(vm.exercises[0].sets[0].rest == 1)
+
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: first, seconds: 125)
+        vm.addSet(exerciseId: Exercise.bench.id)
+
+        #expect(!vm.usesRestTimer)
+        #expect(vm.exercises[0].sets.map(\.rest) == [125, 125])
+    }
+
+    @Test func pastDateCheckmarkDoesNotStartTimer() {
+        let vm = makePastSession()
+        vm.addExercise(.bench)
+        let set = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+
+        vm.startRestTimer(exerciseId: Exercise.bench.id, setId: set)
+
+        #expect(vm.exercises[0].sets[0].restTimerState == .idle)
+    }
+
+    @Test func zeroRestBlocksSaveAndIsNotReplaced() async {
+        let service = StubTrainingService(results: [.success(.serverResponse)])
+        let vm = makePastSession(service: service)
+        vm.addExercise(.bench)
+        let set = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+        vm.setDuration(DurationParts(hours: 1, minutes: 0, seconds: 0))
+        vm.draftSRPE = 7
+        #expect(vm.canSave)
+
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: set, seconds: 0)
+
+        #expect(vm.hasInvalidRest)
+        #expect(!vm.canSave)
+        #expect(vm.makeInput(sRPE: 7, comment: nil, time: 600).trainingDetails[0].sets[0].rest == 0)
+        await vm.saveDraft()
+        #expect(await service.sent.isEmpty)
+    }
+
+    @Test func restIsClampedToWheelRange() {
+        let vm = makePastSession()
+        vm.addExercise(.bench)
+        let set = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: set, seconds: 10_000)
+
+        #expect(vm.exercises[0].sets[0].rest == 59 * 60 + 59)
+    }
+
+    @Test func pastDateSessionHasNoTimers() {
+        let vm = makePastSession()
+
+        #expect(vm.startTime == nil)
+        #expect(!vm.usesRestTimer)
+        #expect(vm.showsDurationPicker)
+        #expect(vm.title == "Новая тренировка")
+    }
+
+    @Test func pastDateSaveUsesPickerTimeAndDateFromInit() async throws {
+        let service = StubTrainingService(results: [.success(.serverResponse)])
+        let vm = makePastSession(service: service)
+        vm.addExercise(.bench)
+        vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+        vm.prepareForFinish()
+        vm.setDuration(DurationParts(hours: 0, minutes: 45, seconds: 30))
+
+        await vm.save(sRPE: 6, comment: "")
+
+        let sent = try #require(await service.sent.first)
+        #expect(sent.date == vm.trainingDate)
+        #expect(sent.input.time == 45 * 60 + 30)
+        #expect(sent.input.trainingDetails[0].sets[0].rest == 1)
+    }
+}
+
+// MARK: - Task 10: создание с выбором «Свободная / Из шаблона»
+
+@MainActor
+struct TrainingCreateFlowTests {
+
+    /// Одно правило для всех точек входа: сегодня — таймеры идут, прошлая дата — нет.
+    @Test func todayStartsTimersFromEveryEntryPoint() throws {
+        let clock = TestClock()
+
+        // Таб «Тренировка».
+        let home = TrainingHomeVM(now: { clock.now })
+        home.startFreeTraining(service: StubTrainingService())
+        #expect(home.activeSession?.startTime == clock.now)
+
+        // DayDetail сегодняшнего дня (дата — начало дня) и «+» календаря (текущий момент).
+        for date in [AppCalendar.current.startOfDay(for: clock.now), clock.now] {
+            let flow = makeFlow(clock)
+            flow.begin(date: date)
+            flow.chooseFree()
+            let session = try #require(flow.session)
+            #expect(session.startTime == clock.now)
+            #expect(session.usesRestTimer)
+            #expect(session.title == "Свободная тренировка")
+        }
+
+        // Из шаблона на сегодня.
+        let flow = makeFlow(clock)
+        flow.begin(date: AppCalendar.current.startOfDay(for: clock.now))
+        flow.chooseTemplate()
+        flow.pickTemplate(.push, exerciseName: { _ in "" }, service: StubTrainingService())
+        flow.templatePickerDidDismiss()
+        #expect(flow.session?.startTime == clock.now)
+    }
+
+    @Test func pastDateHasNoStartTime() throws {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+        let past = clock.now.addingTimeInterval(-86_400)
+
+        flow.begin(date: past)
+        flow.chooseFree()
+
+        let session = try #require(flow.session)
+        #expect(session.trainingDate == past)
+        #expect(session.startTime == nil)
+        #expect(!session.usesRestTimer)
+    }
+
+    @Test func beginShowsChoiceAndFreeOpensCreateSession() throws {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+
+        flow.begin(date: clock.now)
+        #expect(flow.isChoicePresented)
+        #expect(flow.trainingDate == clock.now)
+        #expect(!flow.isSessionPresented)
+
+        flow.choose(.free, service: StubTrainingService())
+
+        #expect(!flow.isChoicePresented)
+        #expect(flow.isSessionPresented)
+        #expect(!flow.isTemplatePickerPresented)
+        let session = try #require(flow.session)
+        #expect(session.mode == .create)
+        #expect(session.exercises.isEmpty)
+    }
+
+    @Test func templateOpensPickerThenSessionAfterDismiss() throws {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+        let past = clock.now.addingTimeInterval(-2 * 86_400)
+        flow.begin(date: past)
+
+        flow.choose(.template, service: StubTrainingService())
+        #expect(!flow.isChoicePresented)
+        #expect(flow.isTemplatePickerPresented)
+        #expect(!flow.isSessionPresented)
+
+        flow.pickTemplate(.push, exerciseName: { _ in "Жим лёжа" }, service: StubTrainingService())
+        #expect(!flow.isTemplatePickerPresented)
+        #expect(!flow.isSessionPresented)
+        flow.templatePickerDidDismiss()
+
+        let session = try #require(flow.session)
+        #expect(session.mode == .create)
+        #expect(session.trainingDate == past)
+        #expect(session.title == "Жим")
+        #expect(session.exercises.map(\.id) == [Exercise.bench.id, Exercise.squat.id])
+        #expect(session.exercises[0].sets.map(\.rest) == [1, 1])
+    }
+
+    @Test func dismissingPickerWithoutChoiceOpensNothing() {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+        flow.begin(date: clock.now)
+        flow.chooseTemplate()
+
+        flow.isTemplatePickerPresented = false
+        flow.templatePickerDidDismiss()
+
+        #expect(flow.session == nil)
+    }
+
+    /// «Отмена»: алерт закрывается, ничего не открывается, алерт можно показать снова.
+    @Test func cancelOpensNothing() {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+        flow.begin(date: clock.now)
+
+        flow.cancelChoice()
+
+        #expect(!flow.isChoicePresented)
+        #expect(!flow.isTemplatePickerPresented)
+        #expect(flow.session == nil)
+        flow.begin(date: clock.now)
+        #expect(flow.isChoicePresented)
+    }
+
+    @Test func beginIsIgnoredWhileSessionIsOpen() {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+        flow.begin(date: clock.now)
+        flow.chooseFree()
+
+        flow.begin(date: clock.now)
+
+        #expect(!flow.isChoicePresented)
+    }
+
+    @Test func finishClosesSession() {
+        let clock = TestClock()
+        let flow = makeFlow(clock)
+        flow.begin(date: clock.now)
+        flow.chooseFree()
+
+        flow.finish()
+
+        #expect(!flow.isSessionPresented)
+        #expect(flow.session == nil)
+    }
+
+    private func makeFlow(_ clock: TestClock) -> TrainingCreateFlow {
+        TrainingCreateFlow(
+            feedback: TrainingFeedback(setCompleted: {}, saveSucceeded: {}, saveFailed: {}),
+            now: { clock.now }
+        )
+    }
+}
+
+@MainActor
+private extension TrainingCreateFlow {
+    func chooseFree() {
+        choose(.free, service: StubTrainingService())
+    }
+
+    func chooseTemplate() {
+        choose(.template, service: StubTrainingService())
+    }
+}
+
+// MARK: - Task 10: редактирование
+
+@MainActor
+struct EditTrainingTests {
+
+    @Test func editingLoadsEverythingFromTraining() {
+        let vm = makeEditor()
+
+        #expect(vm.mode == .edit(trainingId: 42))
+        #expect(vm.trainingDate == Training.stored.date)
+        #expect(vm.startTime == nil)
+        #expect(!vm.usesRestTimer)
+        #expect(vm.showsDurationPicker)
+        #expect(vm.exercises.map(\.id) == [Exercise.squat.id])
+        #expect(vm.exercises[0].name == "Присед")
+        let sets = vm.exercises[0].sets
+        #expect(sets.map(\.weight) == [60, 100])
+        #expect(sets.map(\.reps) == [10, 5])
+        #expect(sets.map(\.rest) == [90, 150])
+        #expect(vm.draftSRPE == 6)
+        #expect(vm.draftComment == "Тяжело")
+        #expect(vm.durationParts == DurationParts(hours: 1, minutes: 2, seconds: 5))
+        #expect(vm.resolvedTime(at: .now) == 3725)
+        #expect(!vm.hasChanges)
+        #expect(vm.canSave)
+    }
+
+    @Test func finishKeepsPrefilledDuration() {
+        let vm = makeEditor()
+
+        vm.prepareForFinish()
+
+        #expect(vm.durationParts.totalSeconds == 3725)
+    }
+
+    @Test func saveSendsPutWithIdDateAndEditedFields() async throws {
+        let service = StubTrainingService(results: [.success(.serverResponse)])
+        let vm = makeEditor(service: service)
+        let set = vm.exercises[0].sets[0].id
+        vm.updateSet(exerciseId: Exercise.squat.id, setId: set, weight: 62.5, reps: 12)
+        vm.updateRest(exerciseId: Exercise.squat.id, setId: set, seconds: 75)
+        vm.setDuration(DurationParts(hours: 0, minutes: 50, seconds: 0))
+        vm.draftSRPE = 9
+        vm.draftComment = "  Легче  "
+
+        await vm.saveDraft()
+
+        #expect(await service.sent.isEmpty)
+        let body = try #require(await service.updated.first)
+        #expect(body.id == 42)
+        #expect(body.userId == 7)
+        #expect(body.date == Training.stored.date)
+        #expect(body.sessionLoad == Training.stored.sessionLoad)
+        #expect(body.sRPE == 9)
+        #expect(body.time == 3000)
+        #expect(body.comment == "Легче")
+        #expect(body.trainingDetails[0].sets == [
+            ExerciseSet(approachNumber: 1, weight: 62.5, repetitions: 12, rest: 75),
+            ExerciseSet(approachNumber: 2, weight: 100, repetitions: 5, rest: 150)
+        ])
+        #expect(body.totalWeight == 750 + 500)
+        // После ответа — значения сервера.
+        #expect(vm.savedTraining == .serverResponse)
+    }
+
+    @Test func putBodySerializesAsCalendarOutSchema() throws {
+        let vm = makeEditor()
+        let input = vm.makeInput(sRPE: 6, comment: "Тяжело", time: 3725)
+        let body = ActiveTrainingVM.updateBody(.stored, with: input)
+
+        let request = LiveTrainingService.updateRequest(body)
+        let data = try JSONCoding.makeEncoder().encode(body)
+        let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        #expect(request.method == .put)
+        #expect(request.path == "/calendar/\(JSONCoding.string(from: Training.stored.date, format: .day))/42")
+        for key in ["id", "user_id", "date", "session_load", "time", "training_details", "comment", "sRPE"] {
+            #expect(json[key] != nil, "нет ключа \(key)")
+        }
+        let sets = try #require((json["training_details"] as? [[String: Any]])?.first?["sets"] as? [[String: Any]])
+        #expect(sets.map { $0["rest"] as? Int } == [90, 150])
+    }
+
+    @Test func changesAreDetectedByValue() throws {
+        let vm = makeEditor()
+        let set = vm.exercises[0].sets[0].id
+
+        vm.updateRest(exerciseId: Exercise.squat.id, setId: set, seconds: 91)
+        #expect(vm.hasChanges)
+        vm.updateRest(exerciseId: Exercise.squat.id, setId: set, seconds: 90)
+        #expect(!vm.hasChanges)
+
+        vm.draftComment = "другой"
+        #expect(vm.hasChanges)
+        vm.draftComment = "Тяжело"
+
+        vm.setDuration(DurationParts(totalSeconds: 3726))
+        #expect(vm.hasChanges)
+        vm.setDuration(DurationParts(totalSeconds: 3725))
+
+        vm.draftSRPE = 7
+        #expect(vm.hasChanges)
+        vm.draftSRPE = 6
+
+        vm.addSet(exerciseId: Exercise.squat.id)
+        #expect(vm.hasChanges)
+    }
+
+    @Test func durationBelowMinimumBlocksSave() {
+        let vm = makeEditor()
+
+        vm.setDuration(DurationParts(hours: 0, minutes: 0, seconds: 59))
+
+        #expect(!vm.canSave)
+    }
+
+    @Test func failedPutKeepsForm() async {
+        let service = StubTrainingService(results: [.failure(.server(""))])
+        let vm = makeEditor(service: service)
+        vm.draftComment = "новый"
+
+        await vm.saveDraft()
+
+        #expect(vm.saveError == .server(""))
+        #expect(vm.draftComment == "новый")
+        #expect(vm.hasChanges)
+    }
+}
+
 // MARK: - Helpers
+
+@MainActor
+// Дефолтные аргументы вычисляются вне MainActor, поэтому заглушку создаём внутри.
+private func makePastSession(service: StubTrainingService? = nil) -> ActiveTrainingVM {
+    let clock = TestClock()
+    return ActiveTrainingVM(
+        trainingDate: clock.now.addingTimeInterval(-2 * 86_400),
+        service: service ?? StubTrainingService(),
+        feedback: TrainingFeedback(setCompleted: {}, saveSucceeded: {}, saveFailed: {}),
+        now: { clock.now }
+    )
+}
+
+@MainActor
+private func makeEditor(service: StubTrainingService? = nil) -> ActiveTrainingVM {
+    ActiveTrainingVM(
+        editing: .stored,
+        exerciseName: { $0 == Exercise.squat.id ? "Присед" : "?" },
+        service: service ?? StubTrainingService(),
+        feedback: TrainingFeedback(setCompleted: {}, saveSucceeded: {}, saveFailed: {})
+    )
+}
 
 @MainActor
 private func makeSession(
@@ -721,6 +1296,7 @@ private actor StubTrainingService: TrainingService {
 
     private var results: [Result<Training, AppError>]
     private(set) var sent: [Call] = []
+    private(set) var updated: [Training] = []
 
     init(results: [Result<Training, AppError>] = []) {
         self.results = results
@@ -731,6 +1307,100 @@ private actor StubTrainingService: TrainingService {
         guard !results.isEmpty else { throw AppError.unknown }
         return try results.removeFirst().get()
     }
+
+    func update(_ training: Training) async throws -> Training {
+        updated.append(training)
+        guard !results.isEmpty else { throw AppError.unknown }
+        return try results.removeFirst().get()
+    }
+}
+
+private actor StubTemplatesService: TemplatesService {
+    private let result: Result<[TrainingTemplate], AppError>
+
+    init(_ result: Result<[TrainingTemplate], AppError>) {
+        self.result = result
+    }
+
+    func list() async throws -> [TrainingTemplateSummary] {
+        try result.get().map { TrainingTemplateSummary(id: $0.id, name: $0.name) }
+    }
+
+    func all() async throws -> [TrainingTemplate] {
+        try result.get()
+    }
+}
+
+private struct StubExercisesService: ExercisesService {
+    let exercises: [Exercise]
+
+    func list() async throws -> [Exercise] { exercises }
+    func create(_ input: ExerciseInput) async throws -> Exercise { throw AppError.unknown }
+    func update(_ exercise: Exercise) async throws -> Exercise { throw AppError.unknown }
+    func delete(id: Int) async throws { throw AppError.unknown }
+}
+
+/// Сетевая заглушка для проверки live-сервисов целиком: путь, декодинг, маппинг ошибок.
+private final class TemplatesStubURLProtocol: URLProtocol, @unchecked Sendable {
+    typealias Handler = @Sendable (URLRequest) -> (Int, String)
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var handler: Handler?
+
+    static func setHandler(_ newHandler: @escaping Handler) {
+        lock.withLock { handler = newHandler }
+    }
+
+    static func makeClient() -> APIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [TemplatesStubURLProtocol.self]
+        return APIClient(
+            config: AppConfig(baseURL: URL(string: "http://test.local:8000")!),
+            session: URLSession(configuration: configuration),
+            tokenStorage: TemplatesTestTokenStorage()
+        )
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.lock.withLock({ Self.handler }) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+            return
+        }
+        let (status, body) = handler(request)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private struct TemplatesTestTokenStorage: TokenStoring {
+    func accessToken() async -> String? { "access" }
+    func refreshToken() async -> String? { nil }
+    func save(_ tokens: AuthTokens) async throws {}
+    func login() async -> String? { nil }
+    func saveLogin(_ login: String?) async throws {}
+    func clear() async throws {}
+}
+
+private extension TrainingTemplate {
+    static let push = TrainingTemplate(
+        id: 3,
+        name: "Жим",
+        userId: 7,
+        details: [
+            TemplateExercise(exerciseId: Exercise.bench.id, sets: [
+                ExerciseSet(approachNumber: 2, weight: 70, repetitions: 8, rest: 120),
+                ExerciseSet(approachNumber: 1, weight: 60, repetitions: 10, rest: 90)
+            ]),
+            TemplateExercise(exerciseId: Exercise.squat.id, sets: [])
+        ]
+    )
 }
 
 private extension Exercise {
@@ -743,6 +1413,27 @@ private extension Exercise {
 }
 
 private extension Training {
+    /// Сохранённая тренировка для редактирования: подходы приходят не по порядку.
+    static let stored = Training(
+        id: 42,
+        userId: 7,
+        date: Date(timeIntervalSince1970: 1_799_000_000),
+        sRPE: 6,
+        time: 3725,
+        totalWeight: 1100,
+        maxWeight: 100,
+        totalReps: 15,
+        setsCount: 2,
+        sessionLoad: 372,
+        trainingDetails: [
+            TrainingExercise(exerciseId: Exercise.squat.id, sets: [
+                ExerciseSet(approachNumber: 2, weight: 100, repetitions: 5, rest: 150),
+                ExerciseSet(approachNumber: 1, weight: 60, repetitions: 10, rest: 90)
+            ], totalWeightExercise: 1100, maxWeightExercise: 100, totalRepsExercise: 15, setsCountExercise: 2)
+        ],
+        comment: "Тяжело"
+    )
+
     static let serverResponse = Training(
         id: 501,
         userId: 7,

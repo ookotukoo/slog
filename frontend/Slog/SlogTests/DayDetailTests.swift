@@ -203,7 +203,240 @@ struct TrainingFormatTests {
     }
 }
 
+// MARK: - TrainingDetailVM (Task 10)
+
+@MainActor
+struct TrainingDetailVMTests {
+
+    @Test func viewModeShowsCommentAndSRPEWhenPresent() async {
+        let (detail, _, _) = await makeDetail(training: .fixture(id: 1, comment: "  Отлично  "))
+
+        #expect(detail.mode == .view)
+        #expect(detail.training?.sRPE == 7)
+        #expect(detail.comment == "Отлично")
+    }
+
+    @Test func emptyCommentIsHidden() async {
+        let (detail, _, _) = await makeDetail(training: .fixture(id: 1, comment: "   "))
+
+        #expect(detail.comment == nil)
+    }
+
+    @Test func startEditingPrefillsForm() async throws {
+        let (detail, _, _) = await makeDetail(training: .fixture(id: 1))
+
+        detail.startEditing()
+
+        #expect(detail.mode == .edit)
+        let editor = try #require(detail.editor)
+        #expect(editor.mode == .edit(trainingId: 1))
+        #expect(editor.draftSRPE == 7)
+        #expect(editor.durationParts.totalSeconds == 3600)
+        #expect(editor.exercises[0].sets[0].rest == 90)
+    }
+
+    @Test func backWithoutChangesReturnsToViewWithoutAlert() async {
+        let (detail, _, _) = await makeDetail(training: .fixture(id: 1))
+        detail.startEditing()
+
+        detail.requestExitEditing()
+
+        #expect(!detail.isDiscardAlertPresented)
+        #expect(detail.mode == .view)
+        #expect(detail.editor == nil)
+    }
+
+    @Test func backWithChangesAsksAndCancelKeepsEditing() async throws {
+        let (detail, _, _) = await makeDetail(training: .fixture(id: 1))
+        detail.startEditing()
+        let editor = try #require(detail.editor)
+        editor.draftComment = "новый"
+
+        detail.requestExitEditing()
+        #expect(detail.isDiscardAlertPresented)
+
+        // «Продолжить редактирование» — нативная .cancel: просто закрывает алерт.
+        detail.isDiscardAlertPresented = false
+
+        #expect(detail.mode == .edit)
+        #expect(detail.editor === editor)
+        #expect(editor.draftComment == "новый")
+    }
+
+    @Test func discardResetsFormAndStaysOnScreen() async throws {
+        let (detail, day, service) = await makeDetail(training: .fixture(id: 1))
+        detail.startEditing()
+        try #require(detail.editor).draftComment = "новый"
+        detail.requestExitEditing()
+
+        detail.discardChanges()
+
+        #expect(detail.mode == .view)
+        #expect(detail.training == .fixture(id: 1))
+        #expect(day.selectedTrainingID == 1)
+        #expect(await service.updated.isEmpty)
+        detail.startEditing()
+        #expect(detail.editor?.draftComment == "")
+    }
+
+    @Test func saveSendsPutShowsServerValuesAndRefreshesDay() async throws {
+        let server = Training.fixture(id: 1, comment: "с сервера", totalWeight: 999)
+        let (detail, day, service) = await makeDetail(
+            training: .fixture(id: 1),
+            refreshResults: [.success([server])],
+            updateResults: [.success(server)]
+        )
+        detail.startEditing()
+        try #require(detail.editor).draftSRPE = 9
+
+        await detail.save()
+
+        let body = try #require(await service.updated.first)
+        #expect(body.id == 1)
+        #expect(body.date == day.date)
+        #expect(body.sRPE == 9)
+        #expect(detail.mode == .view)
+        #expect(detail.editor == nil)
+        #expect(detail.training == server)
+        #expect(day.state == .loaded([server]))
+    }
+
+    @Test func failedSaveStaysInEditWithData() async throws {
+        let (detail, _, _) = await makeDetail(training: .fixture(id: 1), updateResults: [.failure(.network)])
+        detail.startEditing()
+        let editor = try #require(detail.editor)
+        editor.draftComment = "не потерять"
+
+        await detail.save()
+
+        #expect(detail.mode == .edit)
+        #expect(detail.editor === editor)
+        #expect(editor.saveError == .network)
+        #expect(editor.draftComment == "не потерять")
+    }
+
+    @Test func deleteFromEditClosesScreenAndRefreshesDay() async throws {
+        let other = Training.fixture(id: 2)
+        var warnings = 0
+        let dayService = StubDayDetailService(
+            fetchResults: [.success([.fixture(id: 1), other]), .success([other])],
+            deleteResults: [.success(())]
+        )
+        let dayVM = makeVM(service: dayService)
+        await dayVM.load(for: day(2026, 12, 7))
+        dayVM.selectedTrainingID = 1
+        let detail = TrainingDetailVM(
+            trainingID: 1, day: dayVM, service: StubEditTrainingService(),
+            feedback: TrainingFeedback(setCompleted: {}, saveSucceeded: {}, saveFailed: {}),
+            warning: { warnings += 1 }
+        )
+        detail.startEditing()
+
+        detail.requestDelete()
+        #expect(detail.isDeleteAlertPresented)
+        await detail.confirmDelete()
+
+        #expect(await dayService.deleted == [StubDayDetailService.Deletion(id: 1, date: day(2026, 12, 7))])
+        #expect(dayVM.selectedTrainingID == nil)
+        #expect(dayVM.state == .loaded([other]))
+        #expect(await dayService.fetchedDates.count == 2)
+        #expect(warnings == 1)
+    }
+
+    @Test func failedDeleteKeepsScreen() async {
+        var warnings = 0
+        let dayService = StubDayDetailService(fetchResults: [.success([.fixture(id: 1)])], deleteResults: [.failure(.server(""))])
+        let dayVM = makeVM(service: dayService)
+        await dayVM.load(for: day(2026, 12, 7))
+        dayVM.selectedTrainingID = 1
+        let detail = TrainingDetailVM(trainingID: 1, day: dayVM, service: StubEditTrainingService(), warning: { warnings += 1 })
+
+        await detail.confirmDelete()
+
+        #expect(dayVM.selectedTrainingID == 1)
+        #expect(dayVM.deleteError == .server(""))
+        #expect(warnings == 0)
+    }
+
+    /// Создание из DayDetail: дата дня, без таймеров; после сохранения refresh показывает новую тренировку.
+    @Test func createFromDayUsesDayDateAndRefreshShowsNewTraining() async throws {
+        let created = Training.fixture(id: 5)
+        let dayService = StubDayDetailService(fetchResults: [.success([]), .success([created])])
+        let dayVM = makeVM(service: dayService)
+        await dayVM.load(for: day(2026, 12, 7))
+        #expect(dayVM.state == .empty)
+        let service = StubEditTrainingService(createResults: [.success(created)])
+        // «Сегодня» фиксируем позже дня тренировки, чтобы тест не зависел от системной даты.
+        let flow = TrainingCreateFlow(
+            feedback: TrainingFeedback(setCompleted: {}, saveSucceeded: {}, saveFailed: {}),
+            now: { day(2026, 12, 9) }
+        )
+        flow.begin(date: dayVM.date)
+        flow.choose(.free, service: service)
+        let session = try #require(flow.session)
+        #expect(session.trainingDate == day(2026, 12, 7))
+        #expect(session.startTime == nil)
+        #expect(session.mode == .create)
+        session.addExercise(Exercise(id: 12, name: "Жим", createdBy: 1, typeOfExerciseId: 1, muscleGroupInExercise: [], isGlobal: true))
+        session.addSet(exerciseId: 12)
+        let set = try #require(session.exercises[0].sets.first?.id)
+        session.updateSet(exerciseId: 12, setId: set, weight: 60, reps: 10)
+        session.setDuration(DurationParts(hours: 1, minutes: 0, seconds: 0))
+
+        await session.save(sRPE: 7, comment: nil)
+        await dayVM.refresh()
+
+        #expect(await service.createdDates == [day(2026, 12, 7)])
+        #expect(dayVM.state == .loaded([created]))
+    }
+
+    private func makeVM(service: StubDayDetailService) -> DayDetailVM {
+        DayDetailVM(date: day(2026, 12, 7), service: service, locale: Locale(identifier: "ru_RU"), timeZone: .current)
+    }
+
+    private func makeDetail(
+        training: Training,
+        refreshResults: [Result<[Training], AppError>] = [],
+        updateResults: [Result<Training, AppError>] = []
+    ) async -> (TrainingDetailVM, DayDetailVM, StubEditTrainingService) {
+        let dayVM = makeVM(service: StubDayDetailService(fetchResults: [.success([training])] + refreshResults))
+        await dayVM.load(for: day(2026, 12, 7))
+        dayVM.selectedTrainingID = training.id
+        let service = StubEditTrainingService(updateResults: updateResults)
+        let detail = TrainingDetailVM(
+            trainingID: training.id, day: dayVM, service: service,
+            feedback: TrainingFeedback(setCompleted: {}, saveSucceeded: {}, saveFailed: {}),
+            warning: {}
+        )
+        return (detail, dayVM, service)
+    }
+}
+
 // MARK: - Helpers
+
+private actor StubEditTrainingService: TrainingService {
+    private var createResults: [Result<Training, AppError>]
+    private var updateResults: [Result<Training, AppError>]
+    private(set) var createdDates: [Date] = []
+    private(set) var updated: [Training] = []
+
+    init(createResults: [Result<Training, AppError>] = [], updateResults: [Result<Training, AppError>] = []) {
+        self.createResults = createResults
+        self.updateResults = updateResults
+    }
+
+    func create(_ input: TrainingInput, date: Date) async throws -> Training {
+        createdDates.append(date)
+        guard !createResults.isEmpty else { throw AppError.unknown }
+        return try createResults.removeFirst().get()
+    }
+
+    func update(_ training: Training) async throws -> Training {
+        updated.append(training)
+        guard !updateResults.isEmpty else { throw AppError.unknown }
+        return try updateResults.removeFirst().get()
+    }
+}
 
 private func day(_ year: Int, _ month: Int, _ day: Int) -> Date {
     var calendar = Calendar(identifier: .gregorian)
@@ -251,16 +484,16 @@ private actor StubDayDetailService: DayDetailService {
 }
 
 private extension Training {
-    static func fixture(id: Int) -> Training {
+    static func fixture(id: Int, comment: String = "", totalWeight: Double = 600) -> Training {
         Training(
             id: id, userId: 7, date: day(2026, 12, 7), sRPE: 7, time: 3600,
-            totalWeight: 600, maxWeight: 60, totalReps: 10, setsCount: 1,
+            totalWeight: totalWeight, maxWeight: 60, totalReps: 10, setsCount: 1,
             sessionLoad: 420,
             trainingDetails: [TrainingExercise(
                 exerciseId: 12,
                 sets: [ExerciseSet(approachNumber: 1, weight: 60, repetitions: 10, rest: 90)]
             )],
-            comment: ""
+            comment: comment
         )
     }
 }

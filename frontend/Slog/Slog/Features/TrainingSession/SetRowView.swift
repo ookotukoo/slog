@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Строка подхода: вес, повторения и один элемент «галочка → таймер отдыха».
+/// Строка подхода: вес, повторения и отдых — «галочка → таймер» или поле ММ:СС без таймера.
 struct SetRowView: View {
     let vm: ActiveTrainingVM
     let exerciseId: Int
@@ -55,6 +55,17 @@ struct SetRowView: View {
 
     @ViewBuilder
     private var completionControl: some View {
+        if vm.usesRestTimer {
+            restTimerControl
+        } else {
+            RestField(seconds: set.rest, number: number) {
+                vm.updateRest(exerciseId: exerciseId, setId: set.id, seconds: $0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var restTimerControl: some View {
         switch set.restTimerState {
         case .idle:
             Button {
