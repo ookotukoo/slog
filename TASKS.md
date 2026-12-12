@@ -2585,7 +2585,7 @@ Changelog по §8 AGENTS.md: где создан WeightFormat, какие
 
 ---
 
-## Task 11.2 — вынести MuscleGroupChipsView в Core/UI/, добавить фильтр по группам мышц в TemplateExercisePickerView
+## Task 12.0 — вынести MuscleGroupChipsView в Core/UI/, добавить фильтр по группам мышц в TemplateExercisePickerView
 
 **Промпт**
 ```
@@ -2764,8 +2764,190 @@ ExercisePickerView (приватная копия), расширялся
 Templates picker — все три с чипами).
 ```
 
-
 ---
+
+## Task 12.1 - Mini-Task 
+
+**Промпт**
+```
+Прочитай AGENTS.md и frontend/DECISIONS.md. Не читай backend.
+Task 12.0 закрыт — мини-задача 12.1 перед Task 12.
+
+Задача: вынести общий ExercisePickerView в Core/UI/,
+использовать его в TrainingSession и Templates. Сейчас
+есть две копии (ExercisePickerView в TrainingSession и
+TemplateExercisePickerView в Templates), поведение у
+них ОДИНАКОВОЕ: уже добавленные упражнения помечены
+галочкой и неактивны, нельзя добавить дважды. В Task 12
+появилась бы третья копия. Унифицируем до Task 12.
+
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Core/UI/ExercisePicker/ (новая
+  папка: ExercisePickerView.swift, ExercisePickerVM.swift)
+- frontend/Slog/Slog/Features/TrainingSession/
+  ExercisePickerView.swift, ExercisePickerVM.swift
+  (удалить), ActiveTrainingView.swift (только вызов
+  пикера)
+- frontend/Slog/Slog/Features/Templates/
+  TemplateExercisePickerView.swift,
+  TemplateExercisePickerVM.swift (удалить),
+  TemplateEditView.swift (только вызов пикера)
+- SlogTests/TrainingSessionTests.swift,
+  SlogTests/TemplatesTests.swift (обновить тесты
+  пикеров)
+- SlogTests/ExercisePickerTests.swift (новый, для
+  общего компонента)
+
+Контекст:
+- MuscleGroupChipsView уже в Core/UI/ (12.0), API не
+  менять, используется в общем пикере.
+- ExerciseCatalogService, ExercisesService — в
+  Core/Services/.
+- APIClient — @Environment(\.apiClient).
+- AppLocale.current = ru_RU.
+- AppError.forbidden нет, 403 → .server(message).
+
+1. Core/UI/ExercisePicker/ExercisePickerView.swift
+   + ExercisePickerVM.swift:
+   - Общий компонент. API:
+     * title: String — заголовок навбара.
+     * excludedExerciseIds: Set<Int> — ОБЯЗАТЕЛЬНЫЙ
+       параметр. Упражнения из этого Set помечены
+       галочкой и неактивны (нельзя добавить дважды).
+       TrainingSession и Templates передают уже
+       добавленные. Analytics (Task 12) будет
+       передавать пустой Set.
+     * onSelect: (Exercise) -> Void — вызывается при
+       тапе. Пикер сам закрывается (dismiss) после
+       onSelect.
+   - Внутри:
+     * поиск (.searchable) по названию.
+     * чипы MuscleGroupChipsView (Core/UI/) под
+       поиском.
+     * список упражнений: название, тип, группы
+       мышц. Для excludedExerciseIds — галочка и
+       неактивность (как было в обоих пикерах).
+     * «Ничего не найдено» → «Сбросить фильтр»
+       (сбрасывает поиск и группу).
+     * Loading / empty / error (SkeletonListView /
+       EmptyStateView / ErrorView из Core/UI).
+     * ExerciseCatalogService и ExercisesService
+       создаются ВНУТРИ через @Environment(\.apiClient)
+       (LiveExerciseCatalogService,
+       LiveExercisesService). Снаружи не передаются.
+       Если справочник групп упал — чипы из групп
+       самих упражнений (как в 12.0).
+   - Логика фильтрации (searchText +
+     selectedMuscleGroupId) — в ExercisePickerVM,
+     скопирована из существующих пикеров (они будут
+     удалены, импортировать не из чего). Не тянуть
+     код из TrainingSession/Templates после удаления.
+
+2. Features/TrainingSession/ExercisePickerView.swift,
+   ExercisePickerVM.swift — удалить. В
+   ActiveTrainingView (или где вызывался) заменить
+   на ExercisePickerView(
+     title: "Добавить упражнение",
+     excludedExerciseIds: <уже добавленные в сессии>,
+     onSelect: { exercise in addExercise(exercise) }
+   ). Поведение не меняется.
+
+3. Features/Templates/TemplateExercisePickerView.swift,
+   TemplateExercisePickerVM.swift — удалить. В
+   TemplateEditView (или где вызывался) заменить
+   на ExercisePickerView(
+     title: "Добавить упражнение",
+     excludedExerciseIds: <уже добавленные в шаблоне>,
+     onSelect: { exercise in addExercise(exercise) }
+   ). Поведение не меняется: уже добавленные
+   помечены галочкой и неактивны, нельзя добавить
+   дважды.
+   - catalogService из TemplateExercisePickerVM
+     уходит вместе с файлом (общий пикер создаёт
+     сервисы сам). Фильтр по группам мышц в шаблонах
+     должен работать через общий пикер.
+
+4. Поведение в обоих местах не меняется:
+   - TrainingSession: создание тренировки → «Добавить
+     упражнение» → поиск, чипы, добавленные помечены
+     и неактивны, тап добавляет и закрывает.
+   - Templates: создание/редактирование шаблона →
+     «Добавить упражнение» → то же самое.
+
+5. Тесты:
+   - SlogTests/ExercisePickerTests.swift (новый):
+     общий компонент — поиск, фильтр по группам,
+     сброс фильтра, excludedExerciseIds (помечены
+     и неактивны), onSelect вызывается, падение
+     справочника (fallback на группы упражнений).
+   - TrainingSessionTests: регрессия — вызов общего
+     пикера из TrainingSession работает (добавленные
+     помечены, тап добавляет). Старые тесты
+     удалённого ExercisePickerView заменить/удалить,
+     если ExercisePickerTests покрывает.
+   - TemplatesTests: регрессия — вызов общего
+     пикера из Templates работает. То же.
+   - Если что-то чисто View — changelog, только
+     сборка.
+
+Чего НЕ делать:
+- Не трогать Analytics (Task 12 — следующая).
+- Не трогать Core/Models/, Core/Networking/,
+  Core/Storage/, Core/Services/.
+- Не трогать Features/Exercises/,
+  Features/Calendar/, Features/Auth/,
+  Features/Profile/, Features/Shell/.
+- Не менять API MuscleGroupChipsView.
+- Не добавлять новых зависимостей.
+- Не начинать Task 12.
+
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: где общий ExercisePicker
+(Core/UI/ExercisePicker/), API (title,
+excludedExerciseIds обязательный, onSelect), что
+удалено в TrainingSession и Templates (файлы),
+как создаются сервисы (@Environment(\.apiClient)
+внутри), как сохранено поведение (оба пикера —
+пометка добавленных, без дублирования), какие
+тесты добавлены/обновлены, что проверить в
+симуляторе, нужна ли ручка (нет).
+```
+
+## Вопрос 1: 
+Features/Calendar/TrainingDetailView.swift (режим edit тренировки, строка 167) тоже вызывает
+ExercisePickerView(apiClient:isAdded:) из TrainingSession. После удаления файла Calendar не
+соберется, а Calendar в списке «не трогать». Как поступить?
+
+**Промпт**
+
+```
+Да, упустили третьего потребителя. Решение: вариант 1.
+
+Разрешаю минимальную правку
+Features/Calendar/TrainingDetailView.swift:
+- Только вызов пикера (строка 167) заменить на
+  ExercisePickerView(
+    title: "Добавить упражнение",
+    excludedExerciseIds: <уже добавленные упражнения
+    в редактируемой тренировке>,
+    onSelect: { exercise in addExercise(exercise) }
+  ).
+- Больше ничего в Calendar не трогать: ни логику
+  TrainingDetailVM, ни другие View, ни DayDetail,
+  ни CalendarView.
+- Поведение то же: добавленные помечены галочкой и
+  неактивны, нельзя добавить дважды.
+
+В changelog: отметить, что Calendar затронут
+минимально (только вызов пикера в
+TrainingDetailView), что excludedExerciseIds =
+упражнения редактируемой тренировки, что остальное
+в Calendar не менялось.
+```
 
 ## Task 12 — Analytics (e1RM графики, детектор плато)
 
