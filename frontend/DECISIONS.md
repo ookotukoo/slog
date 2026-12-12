@@ -407,6 +407,72 @@
   * UI-тесты в схеме — Task Final.
 
 
+## 2026-12-11 — Мини-задача 11.1 (WeightFormat)
+
+- Новый слой Core/Formatting/. WeightFormat.swift:
+  * parseWeight — запятая и точка, nil для пустой
+    строки, букв, нескольких разделителей,
+    отрицательных; округление до сотых;
+  * formatWeight — до сотых, разделитель из
+    AppLocale.current, без лишних нулей;
+  * roundToHundredths;
+  * parseDecimal — добавлен, потому что коэффициент
+    (CoefficientFormat) не округляется до сотых и
+    может быть отрицательным (отрицательные отсекает
+    валидация формы, не парсер). parseWeight построен
+    поверх parseDecimal.
+- Три копии заменены на вызов WeightFormat, но файлы
+  оставлены тонкими обёртками (не удалены), чтобы не
+  трогать места вызова в View/VM/Draft:
+  * CoefficientFormat (Exercises) → parseDecimal,
+    formatWeight;
+  * TrainingSessionFormat (TrainingSession) → weight
+    методы через WeightFormat, остальные (parseReps,
+    clock, weight «.. кг») без изменений;
+  * TemplateNumberFormat (Templates) → weight методы
+    через WeightFormat, parseInt остался.
+- Обёртки можно убрать позже, когда понадобится
+  трогать места вызова (не срочно).
+- Тесты: SlogTests/WeightFormatTests.swift. Существующие
+  тесты в ExercisesTests, TrainingSessionTests,
+  TemplatesTests зелёные (поведение не менялось).
+
+
+## 2026-12-12 — Мини-задача 12.0 (MuscleGroupChipsView в Core/UI)
+
+- MuscleGroupChipsView перенесён через git mv из
+  Features/Exercises/ в Core/UI/ (не копия, API не
+  менялся). ExercisesView не менялся — модуль один.
+- В Features/TrainingSession/ExercisePickerView.swift
+  удалена приватная копия PickerMuscleGroupChips
+  (построчно совпадала с публичной), используется
+  MuscleGroupChipsView(groups:selectedId:) из Core/UI/.
+- В TemplateExercisePickerView добавлен фильтр по
+  группам мышц (чипы под поиском, selectedMuscleGroupId,
+  resetFilters, «Ничего не найдено» → «Сбросить фильтр»).
+  Логика продублирована из ExercisePickerVM (без
+  импорта из TrainingSession — несколько строк).
+- TemplateExercisePickerVM: новый опциональный параметр
+  catalogService: (any ExerciseCatalogService)? в init.
+  View создаёт LiveExerciseCatalogService из
+  @Environment(\.apiClient). Опциональный, потому что
+  цепочку TemplatesView → TemplateEditView по условиям
+  задачи не трогали. Если nil или справочник упал —
+  чипы строятся из групп самих упражнений; если групп
+  нет — чипы скрываются.
+- Тесты: ExercisePickerFilterTests (3) в
+  TrainingSessionTests, TemplateExercisePickerFilterTests
+  (6) в TemplatesTests. MuscleGroupChipsTests не
+  создавали (чистый View, API не менялся — только
+  сборка).
+- Пункт техдолга «MuscleGroupChipsView → Core/»
+  ЗАКРЫТ.
+- Остаётся техдолг: унификация самих пикеров
+  (ExercisePickerView в TrainingSession,
+  TemplateExercisePickerView в Templates, будущий в
+  Analytics) → Core/UI/ — задача 12.1 ПОСЛЕ Task 12,
+  если понадобится.
+
 ## 2026-12-09 — Разное
 
 - В `backend/main.py` — косметические правки (не логика), закоммичены.
@@ -418,9 +484,8 @@
 
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено и запушено:** Task 0–10.
-- **Следующая задача:** Task 11 (Templates Management —
-  CRUD шаблонов).
+- **Выполнено и запушено:** Task 0–11, 11.1, 12.0.
+- **Следующая задача:** Следующая: Task 12.
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.

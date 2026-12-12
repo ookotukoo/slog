@@ -2585,6 +2585,188 @@ Changelog по §8 AGENTS.md: где создан WeightFormat, какие
 
 ---
 
+## Task 11.2 — вынести MuscleGroupChipsView в Core/UI/, добавить фильтр по группам мышц в TemplateExercisePickerView
+
+**Промпт**
+```
+Прочитай AGENTS.md и frontend/DECISIONS.md. Не читай backend.
+Task 11 и 11.1 закрыты — мини-задача 12.0 перед Task 12.
+
+Задача: вынести MuscleGroupChipsView в Core/UI/ и добавить
+фильтр по группам мышц в TemplateExercisePickerView
+(сейчас его там нет, в отличие от ExercisePickerView
+в TrainingSession).
+
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Core/UI/ (новая папка или
+  существующая — MuscleGroupChipsView.swift)
+- frontend/Slog/Slog/Features/TrainingSession/
+  ExercisePickerView.swift, ExercisePickerVM.swift
+  (только импорт/вызов MuscleGroupChipsView из
+  Core/UI/, поведение не менять)
+- frontend/Slog/Slog/Features/TrainingSession/
+  MuscleGroupChipsView.swift — удалить (перенесён
+  в Core/UI/)
+- frontend/Slog/Slog/Features/Templates/
+  TemplateExercisePickerView.swift,
+  TemplateExercisePickerVM.swift (добавить фильтр
+  по группам мышц)
+- SlogTests/TrainingSessionTests.swift,
+  SlogTests/TemplatesTests.swift (обновить, если
+  нужно)
+- SlogTests/MuscleGroupChipsTests.swift (новый, если
+  нужен для компонента — реши)
+
+Контекст:
+- MuscleGroupChipsView сейчас в
+  Features/TrainingSession/. Используется в
+  ExercisePickerView (TrainingSession) для фильтра
+  по группам мышц. НЕ копировать в Templates —
+  вынести в Core/UI/.
+- ExerciseCatalogService (Core/Services/) — загрузка
+  групп мышц (GET /musclegroup/all/). Используется
+  в обоих пикерах.
+- TemplateExercisePickerView (Templates) сейчас без
+  фильтра по группам мышц. Нужно добавить — как в
+  ExercisePickerView.
+- APIClient — через @Environment(\.apiClient).
+- AppLocale.current = ru_RU.
+
+1. Core/UI/MuscleGroupChipsView.swift:
+   - Перенести из Features/TrainingSession/ (не
+     копировать — удалить старый файл, создать новый
+     в Core/UI/).
+   - API компонента не менять (те же параметры,
+     callbacks). Если что-то было private — оставить
+     private. Если нужны изменения для
+     переиспользования — минимальные, зафиксировать
+     в changelog.
+   - Обновить импорты/вызовы в
+     Features/TrainingSession/ExercisePickerView.swift
+     (теперь из Core/UI/).
+
+2. Features/Templates/TemplateExercisePickerView.swift
+   + TemplateExercisePickerVM.swift:
+   - Добавить фильтр по группам мышц, как в
+     ExercisePickerView (TrainingSession):
+     * чипы MuscleGroupChipsView из Core/UI/ под
+       поиском;
+     * selectedMuscleGroupId: Int? в VM;
+     * фильтрация списка упражнений по выбранной
+       группе (локальная, как в TrainingSession);
+     * «Все» / сброс фильтра, если так сделано в
+       TrainingSession.
+   - Логику скопировать/переиспользовать из
+     ExercisePickerVM (TrainingSession), но не
+     импортировать оттуда (кросс-фичевая
+     зависимость). Если нужен общий код фильтрации —
+     стоп и changelog (но лучше продублировать
+     минимально, это несколько строк).
+   - Загрузка групп мышц через ExerciseCatalogService
+     (уже есть в Core/Services/).
+   - Если справочник групп не загрузился — чипы
+     строятся из групп самих упражнений (как в
+     TrainingSession) или скрываются. Реши и
+     зафиксируй.
+
+3. Не трогать:
+   - ExercisePickerView (TrainingSession) —
+     поведение не меняется, только импорт
+     MuscleGroupChipsView из Core/UI/.
+   - Другие фичи, Core/Models/, Core/Networking/,
+     Core/Storage/, Core/Services/.
+   - Унификацию пикеров (общий ExercisePickerView) —
+     это отдельная задача 12.1, не сейчас.
+
+4. Тесты:
+   - TrainingSessionTests: ExercisePickerView
+     работает как раньше (фильтр по группам мышц
+     не сломан), MuscleGroupChipsView из Core/UI/
+     используется.
+   - TemplatesTests: TemplateExercisePickerView
+     фильтр по группам мышц работает (выбор группы
+     → список фильтруется, сброс → все упражнения),
+     поиск + фильтр вместе.
+   - MuscleGroupChipsTests (если создаёшь): компонент
+     рендерится, выбор группы, сброс.
+   - Если что-то чисто View — зафиксировать в
+     changelog, что только сборка.
+
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: где MuscleGroupChipsView
+(перенесён, не скопирован), какие импорты обновлены,
+как добавлен фильтр в TemplateExercisePickerView
+(чипы, selectedMuscleGroupId, сброс), что с
+падением ExerciseCatalogService, что проверить в
+симуляторе (фильтр в шаблонах, фильтр в тренировке
+не сломан), нужна ли ручка (нет).
+```
+
+Возник вопрос от агента:
+Расхождение с задачей: в Features/TrainingSession/ нет файла MuscleGroupChipsView.swift.
+
+```
+Решение: вариант 1.
+
+1. Перенести MuscleGroupChipsView из
+   Features/Exercises/ в Core/UI/ (git mv, без
+   изменения API). ExercisesView продолжит
+   использовать его (модуль один, импорт не нужен).
+   Разрешаю правку Features/Exercises/ — только
+   перенос файла, больше ничего в Exercises не
+   трогать.
+
+2. В Features/TrainingSession/ExercisePickerView.swift:
+   удалить приватную копию PickerMuscleGroupChips,
+   заменить на MuscleGroupChipsView из Core/UI/.
+   Поведение ExercisePickerView не должно измениться.
+
+3. Сверить API: если публичный MuscleGroupChipsView
+   не покрывает то, что делал приватный
+   PickerMuscleGroupChips (другие параметры,
+   callbacks, поведение) — минимально расширить
+   публичный API так, чтобы ExercisesView не
+   сломался (новый параметр с дефолтом), и
+   использовать его в ExercisePickerView.
+   Не копировать приватную логику обратно в
+   публичный — привести к общему виду, который
+   покрывает оба случая. Зафиксировать в changelog,
+   что именно расширил и почему.
+
+4. Дальше по задаче 12.0 (как в исходном промпте):
+   добавить фильтр по группам мышц в
+   TemplateExercisePickerView, используя
+   MuscleGroupChipsView из Core/UI/.
+
+5. Тесты:
+   - ExercisesView: чипы работают как раньше
+     (регрессия после переноса).
+   - ExercisePickerView (TrainingSession): фильтр
+     по группам мышц работает как раньше (после
+     замены приватной копии на общую).
+   - TemplateExercisePickerView: фильтр по группам
+     мышц работает (новое).
+   - MuscleGroupChipsView (Core/UI/): если
+     расширял API — тест на новый параметр.
+   - Если что-то чисто View — changelog, только
+     сборка.
+
+В changelog: где MuscleGroupChipsView (перенесён
+из Exercises в Core/UI/), что удалено в
+ExercisePickerView (приватная копия), расширялся
+ли публичный API (и почему), как добавлен фильтр
+в TemplateExercisePickerView, что проверить в
+симуляторе (Exercises, TrainingSession picker,
+Templates picker — все три с чипами).
+```
+
+
+---
+
 ## Task 12 — Analytics (e1RM графики, детектор плато)
 
 **Цель:** графики e1RM по упражнению, прогресс последней тренировки, детектор плато.
