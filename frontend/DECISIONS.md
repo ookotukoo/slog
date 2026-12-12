@@ -473,6 +473,52 @@
   Analytics) → Core/UI/ — задача 12.1 ПОСЛЕ Task 12,
   если понадобится.
 
+## 2026-12-12 — Мини-задача 12.1 (общий ExercisePicker)
+
+- Общий пикер упражнений — Core/UI/ExercisePicker/
+  (ExercisePickerView.swift, ExercisePickerVM.swift,
+  перенесены через git mv из TrainingSession).
+- API: ExercisePickerView(title: String,
+  excludedExerciseIds: Set<Int>, onSelect: (Exercise) -> Void).
+  excludedExerciseIds БЕЗ дефолта — обязательный. Упражнения
+  из Set остаются в списке, но с галочкой и неактивны.
+  Пикер закрывается сам после onSelect.
+- Сервисы (LiveExercisesService, LiveExerciseCatalogService)
+  создаются внутри пикера через @Environment(\.apiClient).
+  Снаружи не передаются. Fallback при падении справочника
+  групп — чипы из групп самих упражнений (как в 12.0).
+- Тип упражнения в пикере НЕ показываем, справочник типов
+  (/typeofexercise/all/) не грузим — UI не менялся
+  относительно старых пикеров.
+- Удалено: Features/Templates/TemplateExercisePickerView.swift,
+  TemplateExercisePickerVM.swift (вместе с catalogService,
+  который приходил снаружи). Features/TrainingSession/
+  ExercisePickerView.swift, ExercisePickerVM.swift —
+  перенесены в Core/UI/.
+- Вызовы обновлены:
+  * ActiveTrainingView: excludedExerciseIds — упражнения
+    текущей тренировки. Убран @Environment(\.apiClient)
+    (стал не нужен).
+  * TemplateEditView: excludedExerciseIds — упражнения
+    шаблона. Из TemplateEditContentView убран неиспользуемый
+    exercisesService; в TemplateEditView он по-прежнему
+    нужен TemplateEditVM.
+  * Features/Calendar/TrainingDetailView.swift —
+    минимальная правка (только вызов пикера +
+    удаление @Environment(\.apiClient) в TrainingEditForm,
+    который стал не нужен и давал бы warning). Остальное
+    в Calendar не менялось.
+- Дубликаты: уже добавленные упражнения неактивны в
+  пикере, addExercise в обоих VM дополнительно отбрасывает
+  дубликаты.
+- Тесты: ExercisePickerTests (11), SessionExercisePickerTests
+  (2, заменили ExercisePickerFilterTests), 
+  TemplateExercisePickerTests (3, заменили
+  TemplateExercisePickerFilterTests).
+- Пункт техдолга «унификация пикеров» ЗАКРЫТ. Analytics
+  (Task 12) будет использовать общий ExercisePickerView
+  с excludedExerciseIds: [].
+
 ## 2026-12-09 — Разное
 
 - В `backend/main.py` — косметические правки (не логика), закоммичены.
@@ -484,15 +530,16 @@
 
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено и запушено:** Task 0–11, 11.1, 12.0.
-- **Следующая задача:** Следующая: Task 12.
+- **Выполнено и запушено:** Task 0–11, 11.1, 12.0, 12.1.
+- **Следующая задача:** Task 12 (Analytics — график e1RM,
+  прогресс последней тренировки, детектор плато).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.
   - AppError.forbidden для 403 (Core/Networking) — до
-    Task 11.
+    Task 12/13.
   - InlineFieldError → Core/UI при втором потребителе.
-  - parseWeight / MuscleGroupChipsView → Core/ при
-    третьем потребителе.
-  - Один активный таймер отдыха — после Task 11.
+  - Один активный таймер отдыха — после Task 12.
+  - Поиск в ExercisesView (создание упражнения) —
+    не критично, отложено.
   - Интерактивная карта тела — Post-MVP.
