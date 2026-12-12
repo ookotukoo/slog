@@ -73,7 +73,7 @@ private struct ExercisePickerContentView: View {
             )
         case .loaded:
             VStack(spacing: 0) {
-                PickerMuscleGroupChips(groups: vm.filterGroups, selectedId: $vm.selectedMuscleGroupId)
+                MuscleGroupChipsView(groups: vm.filterGroups, selectedId: $vm.selectedMuscleGroupId)
                 if vm.isNothingFound {
                     EmptyStateView(
                         systemImage: "magnifyingglass",
@@ -120,45 +120,5 @@ private struct ExercisePickerContentView: View {
             .accessibilityValue(added ? "Уже в тренировке" : "")
         }
         .listStyle(.plain)
-    }
-}
-
-/// Локальная копия чипов из Exercises: фича Exercises не должна быть зависимостью сессии.
-private struct PickerMuscleGroupChips: View {
-    let groups: [MuscleGroup]
-    @Binding var selectedId: Int?
-
-    var body: some View {
-        if !groups.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Spacing.xs) {
-                    chip(title: "Все", isSelected: selectedId == nil, label: "Все группы мышц") {
-                        selectedId = nil
-                    }
-                    ForEach(groups) { group in
-                        chip(title: group.name, isSelected: selectedId == group.id, label: "Фильтр: \(group.name)") {
-                            selectedId = selectedId == group.id ? nil : group.id
-                        }
-                    }
-                }
-                .padding(.horizontal, Theme.Spacing.m)
-                .padding(.vertical, Theme.Spacing.xs)
-            }
-            .sensoryFeedback(.selection, trigger: selectedId)
-        }
-    }
-
-    private func chip(title: String, isSelected: Bool, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.Font.body)
-                .padding(.horizontal, Theme.Spacing.m)
-                .frame(minHeight: Theme.Size.minTapTarget)
-                .background(Capsule().fill(isSelected ? Theme.Palette.accent : Color(.secondarySystemFill)))
-                .foregroundStyle(isSelected ? Color.white : Theme.Palette.primary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -1343,6 +1343,80 @@ private actor StubTemplatesService: TemplatesService {
     }
 }
 
+// MARK: - ExercisePickerVM: фильтр по группам мышц (регрессия после переноса чипов в Core/UI)
+
+@MainActor
+struct ExercisePickerFilterTests {
+    private func loadedVM(catalog: PickerStubCatalogService = PickerStubCatalogService()) async -> ExercisePickerVM {
+        let vm = ExercisePickerVM(
+            service: StubExercisesService(exercises: [.pickerBench, .pickerSquat, .pickerDips]),
+            catalogService: catalog,
+            locale: Locale(identifier: "ru_RU")
+        )
+        await vm.load()
+        return vm
+    }
+
+    @Test func filterByGroupAndReset() async {
+        let vm = await loadedVM()
+        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
+
+        vm.selectedMuscleGroupId = 4
+        #expect(vm.filteredExercises.map(\.id) == [10, 30])
+
+        vm.resetFilters()
+        #expect(vm.filteredExercises.map(\.id) == [10, 30, 20])
+    }
+
+    @Test func searchAndFilterCombine() async {
+        let vm = await loadedVM()
+        vm.selectedMuscleGroupId = 4
+        vm.searchText = "лёж"
+        #expect(vm.filteredExercises.map(\.id) == [10])
+
+        vm.selectedMuscleGroupId = 2
+        #expect(vm.isNothingFound)
+    }
+
+    @Test func catalogFailureBuildsGroupsFromExercises() async {
+        let vm = await loadedVM(catalog: PickerStubCatalogService(failure: .network))
+        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
+        #expect(vm.filteredExercises.count == 3)
+    }
+}
+
+private struct PickerStubCatalogService: ExerciseCatalogService {
+    var failure: AppError?
+
+    func exerciseTypes() async throws -> [ExerciseType] { [] }
+
+    func muscleGroups() async throws -> [MuscleGroup] {
+        if let failure { throw failure }
+        return [MuscleGroup(id: 4, name: "Трицепс"), MuscleGroup(id: 1, name: "Грудь"), MuscleGroup(id: 2, name: "Ноги")]
+    }
+}
+
+private extension Exercise {
+    static let pickerBench = Exercise(
+        id: 10, name: "Жим лёжа", createdBy: 1, typeOfExerciseId: 1,
+        muscleGroupInExercise: [
+            MuscleGroupCoefficient(id: 1, name: "Грудь", coefficient: 1),
+            MuscleGroupCoefficient(id: 4, name: "Трицепс", coefficient: 0.5)
+        ],
+        isGlobal: true
+    )
+    static let pickerSquat = Exercise(
+        id: 20, name: "Присед", createdBy: 1, typeOfExerciseId: 1,
+        muscleGroupInExercise: [MuscleGroupCoefficient(id: 2, name: "Ноги", coefficient: 1)],
+        isGlobal: true
+    )
+    static let pickerDips = Exercise(
+        id: 30, name: "Отжимания на брусьях", createdBy: 1, typeOfExerciseId: 1,
+        muscleGroupInExercise: [MuscleGroupCoefficient(id: 4, name: "Трицепс", coefficient: 1)],
+        isGlobal: true
+    )
+}
+
 private struct StubExercisesService: ExercisesService {
     let exercises: [Exercise]
 

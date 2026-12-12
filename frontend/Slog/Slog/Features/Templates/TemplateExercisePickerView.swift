@@ -7,6 +7,7 @@ struct TemplateExercisePickerView: View {
     let onPick: (Exercise) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.apiClient) private var apiClient
     @State private var vm: TemplateExercisePickerVM?
 
     var body: some View {
@@ -28,7 +29,10 @@ struct TemplateExercisePickerView: View {
         }
         .task {
             guard vm == nil else { return }
-            let model = TemplateExercisePickerVM(service: exercisesService)
+            let model = TemplateExercisePickerVM(
+                service: exercisesService,
+                catalogService: apiClient.map { LiveExerciseCatalogService(client: $0) }
+            )
             vm = model
             await model.load()
         }
@@ -63,15 +67,18 @@ private struct TemplateExercisePickerContentView: View {
                 subtitle: "Создайте упражнение в разделе «Шаблоны» → «Упражнения»"
             )
         case .loaded:
-            if vm.isNothingFound {
-                EmptyStateView(
-                    systemImage: "magnifyingglass",
-                    title: "Ничего не найдено",
-                    subtitle: "Измените запрос",
-                    action: .init(title: "Сбросить поиск") { vm.searchText = "" }
-                )
-            } else {
-                list
+            VStack(spacing: 0) {
+                MuscleGroupChipsView(groups: vm.filterGroups, selectedId: $vm.selectedMuscleGroupId)
+                if vm.isNothingFound {
+                    EmptyStateView(
+                        systemImage: "magnifyingglass",
+                        title: "Ничего не найдено",
+                        subtitle: "Измените запрос или фильтр",
+                        action: .init(title: "Сбросить фильтр") { vm.resetFilters() }
+                    )
+                } else {
+                    list
+                }
             }
         }
     }

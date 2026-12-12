@@ -898,6 +898,111 @@ private actor StubTemplatesCRUDService: TemplatesService {
     }
 }
 
+// MARK: - TemplateExercisePickerVM: фильтр по группам мышц и поиск
+
+@MainActor
+struct TemplateExercisePickerFilterTests {
+    private func loadedVM(
+        catalog: (any ExerciseCatalogService)? = StubTemplateCatalogService()
+    ) async -> TemplateExercisePickerVM {
+        let vm = TemplateExercisePickerVM(
+            service: StubTemplateExercisesService(exercises: [.pickerBench, .pickerSquat, .pickerDips]),
+            catalogService: catalog,
+            locale: Locale(identifier: "ru_RU")
+        )
+        await vm.load()
+        return vm
+    }
+
+    @Test func groupsComeFromCatalogSorted() async {
+        let vm = await loadedVM()
+        #expect(vm.muscleGroups.map(\.name) == ["Грудь", "Ноги", "Спина", "Трицепс"])
+        #expect(vm.filterGroups == vm.muscleGroups)
+    }
+
+    @Test func selectGroupFiltersAndResetRestoresAll() async {
+        let vm = await loadedVM()
+
+        vm.selectedMuscleGroupId = 4
+        #expect(vm.filteredExercises.map(\.id) == [10, 30])
+
+        vm.selectedMuscleGroupId = nil
+        #expect(vm.filteredExercises.map(\.id) == [10, 30, 20])
+    }
+
+    @Test func searchAndFilterCombine() async {
+        let vm = await loadedVM()
+        vm.selectedMuscleGroupId = 4
+        vm.searchText = "ОТЖИМ"
+        #expect(vm.filteredExercises.map(\.id) == [30])
+
+        // Группа из справочника без упражнений — «ничего не найдено», а не empty state.
+        vm.selectedMuscleGroupId = 3
+        vm.searchText = ""
+        #expect(vm.isNothingFound)
+        #expect(vm.state != .empty)
+    }
+
+    @Test func resetFiltersClearsSearchAndGroup() async {
+        let vm = await loadedVM()
+        vm.selectedMuscleGroupId = 2
+        vm.searchText = "жим"
+        #expect(vm.isNothingFound)
+
+        vm.resetFilters()
+
+        #expect(vm.searchText.isEmpty)
+        #expect(vm.selectedMuscleGroupId == nil)
+        #expect(vm.filteredExercises.count == 3)
+    }
+
+    @Test func catalogFailureBuildsGroupsFromExercises() async {
+        let vm = await loadedVM(catalog: StubTemplateCatalogService(failure: .network))
+        #expect(vm.state == .loaded([.pickerBench, .pickerDips, .pickerSquat]))
+        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
+    }
+
+    @Test func missingCatalogBuildsGroupsFromExercises() async {
+        let vm = await loadedVM(catalog: nil)
+        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
+    }
+}
+
+private struct StubTemplateCatalogService: ExerciseCatalogService {
+    var failure: AppError?
+
+    func exerciseTypes() async throws -> [ExerciseType] { [] }
+
+    func muscleGroups() async throws -> [MuscleGroup] {
+        if let failure { throw failure }
+        return [
+            MuscleGroup(id: 4, name: "Трицепс"), MuscleGroup(id: 3, name: "Спина"),
+            MuscleGroup(id: 1, name: "Грудь"), MuscleGroup(id: 2, name: "Ноги")
+        ]
+    }
+}
+
+private extension Exercise {
+    static let pickerBench = Exercise(
+        id: 10, name: "Жим лёжа", createdBy: 1, typeOfExerciseId: 1,
+        muscleGroupInExercise: [
+            MuscleGroupCoefficient(id: 1, name: "Грудь", coefficient: 1),
+            MuscleGroupCoefficient(id: 4, name: "Трицепс", coefficient: 0.5)
+        ],
+        isGlobal: true
+    )
+    static let pickerSquat = Exercise(
+        id: 20, name: "Присед", createdBy: 1, typeOfExerciseId: 1,
+        muscleGroupInExercise: [MuscleGroupCoefficient(id: 2, name: "Ноги", coefficient: 1)],
+        isGlobal: true
+    )
+    static let pickerDips = Exercise(
+        id: 30, name: "Отжимания на брусьях", createdBy: 1, typeOfExerciseId: 1,
+        muscleGroupInExercise: [MuscleGroupCoefficient(id: 4, name: "Трицепс", coefficient: 1)],
+        isGlobal: true
+    )
+}
+
 private struct StubTemplateExercisesService: ExercisesService {
     var exercises: [Exercise] = [.bench, .squat]
 
