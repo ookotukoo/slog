@@ -139,7 +139,6 @@ private struct TrainingEditForm: View {
     let vm: TrainingDetailVM
     @Bindable var editor: ActiveTrainingVM
 
-    @Environment(\.apiClient) private var apiClient
     @FocusState private var focusedField: SetFieldID?
     @FocusState private var isCommentFocused: Bool
     @State private var collapsedExerciseIds: Set<Int> = []
@@ -164,11 +163,14 @@ private struct TrainingEditForm: View {
         .exerciseRemovalAlert($exercisePendingRemoval, vm: editor)
         .toolbar { toolbar }
         .sheet(isPresented: $isPickerPresented) {
-            ExercisePickerView(apiClient: apiClient, isAdded: editor.containsExercise(id:)) { exercise in
-                editor.addExercise(exercise)
-                collapsedExerciseIds.remove(exercise.id)
-                isPickerPresented = false
-            }
+            ExercisePickerView(
+                title: "Добавить упражнение",
+                excludedExerciseIds: Set(editor.exercises.map(\.id)),
+                onSelect: { exercise in
+                    editor.addExercise(exercise)
+                    collapsedExerciseIds.remove(exercise.id)
+                }
+            )
         }
         .errorAlert($editor.saveError, onRetry: save)
     }

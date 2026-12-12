@@ -898,73 +898,46 @@ private actor StubTemplatesCRUDService: TemplatesService {
     }
 }
 
-// MARK: - TemplateExercisePickerVM: фильтр по группам мышц и поиск
+// MARK: - Общий ExercisePicker из шаблона (регрессия после выноса в Core/UI)
 
 @MainActor
-struct TemplateExercisePickerFilterTests {
-    private func loadedVM(
-        catalog: (any ExerciseCatalogService)? = StubTemplateCatalogService()
-    ) async -> TemplateExercisePickerVM {
-        let vm = TemplateExercisePickerVM(
+struct TemplateExercisePickerTests {
+    /// Та же связка, что в TemplateEditView: исключены упражнения шаблона, выбор добавляет в шаблон.
+    private func picker(for template: TemplateEditVM) async -> ExercisePickerVM {
+        let vm = ExercisePickerVM(
             service: StubTemplateExercisesService(exercises: [.pickerBench, .pickerSquat, .pickerDips]),
-            catalogService: catalog,
+            catalogService: StubTemplateCatalogService(),
+            excludedExerciseIds: Set(template.exercises.map(\.exerciseId)),
+            onSelect: { template.addExercise($0) },
             locale: Locale(identifier: "ru_RU")
         )
         await vm.load()
         return vm
     }
 
-    @Test func groupsComeFromCatalogSorted() async {
-        let vm = await loadedVM()
-        #expect(vm.muscleGroups.map(\.name) == ["Грудь", "Ноги", "Спина", "Трицепс"])
-        #expect(vm.filterGroups == vm.muscleGroups)
+    @Test func addedExercisesAreExcludedAndCannotBeAddedTwice() async {
+        let template = TemplateEditVM.makeCreate(service: StubTemplatesCRUDService())
+        template.addExercise(.pickerBench)
+        let vm = await picker(for: template)
+
+        #expect(vm.isExcluded(.pickerBench))
+        #expect(!vm.select(.pickerBench))
+        #expect(template.exercises.map(\.exerciseId) == [Exercise.pickerBench.id])
     }
 
-    @Test func selectGroupFiltersAndResetRestoresAll() async {
-        let vm = await loadedVM()
+    @Test func tapAddsExerciseToTemplate() async {
+        let template = TemplateEditVM.makeCreate(service: StubTemplatesCRUDService())
+        let vm = await picker(for: template)
 
+        #expect(vm.select(.pickerDips))
+        #expect(template.exercises.map(\.exerciseId) == [Exercise.pickerDips.id])
+        #expect(template.exercises[0].sets.count == 1)
+    }
+
+    @Test func muscleGroupFilterWorksInTemplates() async {
+        let vm = await picker(for: TemplateEditVM.makeCreate(service: StubTemplatesCRUDService()))
         vm.selectedMuscleGroupId = 4
         #expect(vm.filteredExercises.map(\.id) == [10, 30])
-
-        vm.selectedMuscleGroupId = nil
-        #expect(vm.filteredExercises.map(\.id) == [10, 30, 20])
-    }
-
-    @Test func searchAndFilterCombine() async {
-        let vm = await loadedVM()
-        vm.selectedMuscleGroupId = 4
-        vm.searchText = "ОТЖИМ"
-        #expect(vm.filteredExercises.map(\.id) == [30])
-
-        // Группа из справочника без упражнений — «ничего не найдено», а не empty state.
-        vm.selectedMuscleGroupId = 3
-        vm.searchText = ""
-        #expect(vm.isNothingFound)
-        #expect(vm.state != .empty)
-    }
-
-    @Test func resetFiltersClearsSearchAndGroup() async {
-        let vm = await loadedVM()
-        vm.selectedMuscleGroupId = 2
-        vm.searchText = "жим"
-        #expect(vm.isNothingFound)
-
-        vm.resetFilters()
-
-        #expect(vm.searchText.isEmpty)
-        #expect(vm.selectedMuscleGroupId == nil)
-        #expect(vm.filteredExercises.count == 3)
-    }
-
-    @Test func catalogFailureBuildsGroupsFromExercises() async {
-        let vm = await loadedVM(catalog: StubTemplateCatalogService(failure: .network))
-        #expect(vm.state == .loaded([.pickerBench, .pickerDips, .pickerSquat]))
-        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
-    }
-
-    @Test func missingCatalogBuildsGroupsFromExercises() async {
-        let vm = await loadedVM(catalog: nil)
-        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
     }
 }
 

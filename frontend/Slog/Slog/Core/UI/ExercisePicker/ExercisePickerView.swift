@@ -1,19 +1,23 @@
 import SwiftUI
 
-/// Выбор упражнения в сессию: один тап — упражнение добавлено, шит закрыт.
+/// Шит выбора упражнения: один тап — `onSelect`, шит закрывается сам.
+/// Упражнения из `excludedExerciseIds` помечены галочкой и неактивны.
 struct ExercisePickerView: View {
-    let apiClient: APIClient?
-    let isAdded: (Int) -> Bool
-    let onPick: (Exercise) -> Void
+    let title: String
+    let excludedExerciseIds: Set<Int>
+    let onSelect: (Exercise) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.apiClient) private var apiClient
     @State private var vm: ExercisePickerVM?
 
     var body: some View {
         NavigationStack {
             Group {
                 if let vm {
-                    ExercisePickerContentView(vm: vm, isAdded: isAdded, onPick: onPick)
+                    ExercisePickerContentView(vm: vm) { exercise in
+                        if vm.select(exercise) { dismiss() }
+                    }
                 } else if apiClient == nil {
                     EmptyStateView(
                         systemImage: "exclamationmark.triangle",
@@ -24,7 +28,7 @@ struct ExercisePickerView: View {
                     LoadingView()
                 }
             }
-            .navigationTitle("Упражнение")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -36,7 +40,9 @@ struct ExercisePickerView: View {
             guard vm == nil, let apiClient else { return }
             let model = ExercisePickerVM(
                 service: LiveExercisesService(client: apiClient),
-                catalogService: LiveExerciseCatalogService(client: apiClient)
+                catalogService: LiveExerciseCatalogService(client: apiClient),
+                excludedExerciseIds: excludedExerciseIds,
+                onSelect: onSelect
             )
             vm = model
             await model.load()
@@ -46,8 +52,7 @@ struct ExercisePickerView: View {
 
 private struct ExercisePickerContentView: View {
     @Bindable var vm: ExercisePickerVM
-    let isAdded: (Int) -> Bool
-    let onPick: (Exercise) -> Void
+    let onTap: (Exercise) -> Void
 
     var body: some View {
         content
@@ -90,9 +95,9 @@ private struct ExercisePickerContentView: View {
 
     private var list: some View {
         List(vm.filteredExercises) { exercise in
-            let added = isAdded(exercise.id)
+            let excluded = vm.isExcluded(exercise)
             Button {
-                onPick(exercise)
+                onTap(exercise)
             } label: {
                 HStack(spacing: Theme.Spacing.s) {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
@@ -106,7 +111,7 @@ private struct ExercisePickerContentView: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    if added {
+                    if excluded {
                         Image(systemName: "checkmark")
                             .foregroundStyle(Theme.Palette.accent)
                             .accessibilityHidden(true)
@@ -116,8 +121,8 @@ private struct ExercisePickerContentView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(added)
-            .accessibilityValue(added ? "Уже в тренировке" : "")
+            .disabled(excluded)
+            .accessibilityValue(excluded ? "Уже добавлено" : "")
         }
         .listStyle(.plain)
     }

@@ -1343,45 +1343,41 @@ private actor StubTemplatesService: TemplatesService {
     }
 }
 
-// MARK: - ExercisePickerVM: фильтр по группам мышц (регрессия после переноса чипов в Core/UI)
+// MARK: - Общий ExercisePicker из сессии (регрессия после выноса в Core/UI)
 
 @MainActor
-struct ExercisePickerFilterTests {
-    private func loadedVM(catalog: PickerStubCatalogService = PickerStubCatalogService()) async -> ExercisePickerVM {
+struct SessionExercisePickerTests {
+    /// Та же связка, что в ActiveTrainingView: исключены упражнения сессии, выбор добавляет в сессию.
+    private func picker(for session: ActiveTrainingVM) async -> ExercisePickerVM {
         let vm = ExercisePickerVM(
             service: StubExercisesService(exercises: [.pickerBench, .pickerSquat, .pickerDips]),
-            catalogService: catalog,
+            catalogService: PickerStubCatalogService(),
+            excludedExerciseIds: Set(session.exercises.map(\.id)),
+            onSelect: { session.addExercise($0) },
             locale: Locale(identifier: "ru_RU")
         )
         await vm.load()
         return vm
     }
 
-    @Test func filterByGroupAndReset() async {
-        let vm = await loadedVM()
-        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
+    @Test func addedExercisesAreExcludedAndCannotBeAddedTwice() async {
+        let (session, _, _) = makeSession()
+        session.addExercise(.pickerBench)
+        let vm = await picker(for: session)
 
-        vm.selectedMuscleGroupId = 4
-        #expect(vm.filteredExercises.map(\.id) == [10, 30])
-
-        vm.resetFilters()
-        #expect(vm.filteredExercises.map(\.id) == [10, 30, 20])
+        #expect(vm.isExcluded(.pickerBench))
+        #expect(!vm.select(.pickerBench))
+        #expect(session.exercises.map(\.id) == [Exercise.pickerBench.id])
     }
 
-    @Test func searchAndFilterCombine() async {
-        let vm = await loadedVM()
-        vm.selectedMuscleGroupId = 4
-        vm.searchText = "лёж"
-        #expect(vm.filteredExercises.map(\.id) == [10])
+    @Test func tapAddsExerciseToSession() async {
+        let (session, _, _) = makeSession()
+        session.addExercise(.pickerBench)
+        let vm = await picker(for: session)
 
-        vm.selectedMuscleGroupId = 2
-        #expect(vm.isNothingFound)
-    }
-
-    @Test func catalogFailureBuildsGroupsFromExercises() async {
-        let vm = await loadedVM(catalog: PickerStubCatalogService(failure: .network))
-        #expect(vm.filterGroups.map(\.name) == ["Грудь", "Ноги", "Трицепс"])
-        #expect(vm.filteredExercises.count == 3)
+        #expect(!vm.isExcluded(.pickerSquat))
+        #expect(vm.select(.pickerSquat))
+        #expect(session.exercises.map(\.id) == [Exercise.pickerBench.id, Exercise.pickerSquat.id])
     }
 }
 

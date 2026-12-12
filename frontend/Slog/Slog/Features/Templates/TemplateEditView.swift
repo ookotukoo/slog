@@ -12,7 +12,7 @@ struct TemplateEditView: View {
     var body: some View {
         Group {
             if let vm {
-                TemplateEditContentView(vm: vm, exercisesService: exercisesService)
+                TemplateEditContentView(vm: vm)
             } else {
                 LoadingView()
             }
@@ -33,7 +33,6 @@ struct TemplateEditView: View {
 
 private struct TemplateEditContentView: View {
     @Bindable var vm: TemplateEditVM
-    let exercisesService: any ExercisesService
 
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: TemplateFieldID?
@@ -48,10 +47,11 @@ private struct TemplateEditContentView: View {
             .navigationBarBackButtonHidden(true)
             .toolbar { toolbar }
             .sheet(isPresented: $isPickerPresented) {
-                TemplateExercisePickerView(exercisesService: exercisesService, isAdded: vm.containsExercise(id:)) { exercise in
-                    vm.addExercise(exercise)
-                    isPickerPresented = false
-                }
+                ExercisePickerView(
+                    title: "Добавить упражнение",
+                    excludedExerciseIds: Set(vm.exercises.map(\.exerciseId)),
+                    onSelect: { exercise in vm.addExercise(exercise) }
+                )
             }
             .alert("Отменить изменения?", isPresented: $vm.isDiscardAlertPresented) {
                 Button("Продолжить редактирование", role: .cancel) {}

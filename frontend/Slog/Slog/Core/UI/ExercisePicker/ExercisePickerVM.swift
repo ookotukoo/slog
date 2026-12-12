@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 
+/// Общий пикер упражнения: поиск, фильтр по группе мышц, исключённые упражнения нельзя выбрать.
 @Observable
 @MainActor
 final class ExercisePickerVM {
@@ -11,16 +12,34 @@ final class ExercisePickerVM {
 
     @ObservationIgnored private let service: any ExercisesService
     @ObservationIgnored private let catalogService: any ExerciseCatalogService
+    @ObservationIgnored private let excludedExerciseIds: Set<Int>
+    @ObservationIgnored private let onSelect: (Exercise) -> Void
     @ObservationIgnored private let locale: Locale
 
     init(
         service: any ExercisesService,
         catalogService: any ExerciseCatalogService,
+        excludedExerciseIds: Set<Int>,
+        onSelect: @escaping (Exercise) -> Void,
         locale: Locale = AppLocale.current
     ) {
         self.service = service
         self.catalogService = catalogService
+        self.excludedExerciseIds = excludedExerciseIds
+        self.onSelect = onSelect
         self.locale = locale
+    }
+
+    func isExcluded(_ exercise: Exercise) -> Bool {
+        excludedExerciseIds.contains(exercise.id)
+    }
+
+    /// Возвращает `true`, если упражнение выбрано и пикер можно закрывать.
+    @discardableResult
+    func select(_ exercise: Exercise) -> Bool {
+        guard !isExcluded(exercise) else { return false }
+        onSelect(exercise)
+        return true
     }
 
     var filteredExercises: [Exercise] {

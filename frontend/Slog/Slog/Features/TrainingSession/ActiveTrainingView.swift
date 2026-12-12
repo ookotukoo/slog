@@ -15,7 +15,6 @@ struct ActiveTrainingView: View {
     let onDiscard: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.apiClient) private var apiClient
     @FocusState private var focusedField: SetFieldID?
     @State private var collapsedExerciseIds: Set<Int> = []
     @State private var isPickerPresented = false
@@ -40,11 +39,14 @@ struct ActiveTrainingView: View {
             }
             .animation(.easeInOut(duration: 0.2), value: focusedField == nil)
             .sheet(isPresented: $isPickerPresented) {
-                ExercisePickerView(apiClient: apiClient, isAdded: vm.containsExercise(id:)) { exercise in
-                    vm.addExercise(exercise)
-                    collapsedExerciseIds.remove(exercise.id)
-                    isPickerPresented = false
-                }
+                ExercisePickerView(
+                    title: "Добавить упражнение",
+                    excludedExerciseIds: Set(vm.exercises.map(\.id)),
+                    onSelect: { exercise in
+                        vm.addExercise(exercise)
+                        collapsedExerciseIds.remove(exercise.id)
+                    }
+                )
             }
             .sheet(isPresented: $isSaveSheetPresented, onDismiss: finishIfSaved) {
                 SaveTrainingSheet(vm: vm) {
