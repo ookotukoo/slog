@@ -3275,37 +3275,156 @@ session_load уже сумма по дню и ASC (клиент не агрег�
 
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
-Не читай backend.
+Не читай backend. Task 12 закрыт — начинаем Task 13.
 
-Реализуй тепловую карту за 7 дней. Разрешено менять только
-Features/Heatmap/ и SlogTests/HeatmapTests.swift.
+Реализуй тепловую карту нагрузки за последние 7 дней по
+группам мышц.
 
-1. HeatmapService:
-   - если есть ручка — использовать
-   - если нет — агрегировать подходы по muscle_group за 7 дней из
-     GET /calendar/?date_from=...&date_to=... + training_details
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Features/Heatmap/ (вся папка;
+  переписать HeatmapView из Task 4, добавить HeatmapVM,
+  HeatmapService, MuscleGroupLoad, HeatmapCard и
+  вспомогательные)
+- frontend/Slog/Slog/Core/Config/AppConfig.swift (добавить
+  секцию // MARK: - Heatmap с порогами цветов)
+- SlogTests/HeatmapTests.swift (новый)
 
-2. HeatmapVM:
+Если нужен компонент в Core/UI — не добавляй, стоп и
+changelog. MuscleGroupChipsView в Core/UI/ (12.0) здесь
+не нужен (heatmap показывает все группы, не фильтрует).
+
+0. Проверь API_CONTRACT.md:
+   - Ручка /analytics/musclemap/ — агрегация нагрузки по
+     группам мышц. Период ЗАШИТ НА СЕРВЕРЕ: сегодня-7 ..
+     сегодня, клиент параметры НЕ передаёт. Если в
+     контракте у ручки есть date_from/date_to, но бэкенд
+     их игнорирует — всё равно не передавать, зафиксировать
+     в changelog «параметры игнорируются сервером, период
+     фиксированный 7 дней». Если ручки НЕТ — СТОП по
+     §5.7, напиши в changelog «Для Task 13 нужна ручка X:
+     что принимает, что возвращает, зачем». Не угадывать,
+     не считать локально.
+   - Что возвращает ручка: все группы мышц (включая
+     нулевые) или только использованные? Зафиксируй в
+     changelog. Если только использованные — показываем
+     их; если все — показываем все, нулевые серые.
+   - Схема ответа: отдельная от MuscleGroupCoefSchema
+     (в обсуждениях — coefficient как сумма, без верхней
+     границы <= 1). Поля — по контракту. Не путать с
+     MuscleGroupCoefSchema (вход упражнения, 0 < k <= 1).
+
+Контекст:
+- AnalyticsHomeView (Task 12) уже ведёт строку «Нагрузка
+  по мышцам» на HeatmapView. AnalyticsHomeView НЕ трогать,
+  только переписать HeatmapView.
+- APIClient — @Environment(\.apiClient).
+- AppLocale.current = ru_RU, AppCalendar.current.
+- AppError.forbidden нет, 403 → .server(message).
+- Haptics не нужны (heatmap — только просмотр).
+
+1. AppConfig.swift — секция // MARK: - Heatmap:
+   - static let heatmapLightThreshold = 5
+   - static let heatmapMediumThreshold = 10
+   - static let heatmapHighThreshold = 20
+   (Период НЕ добавлять — он зашит на сервере, 7 дней.)
+   Использовать константы, не хардкодить.
+
+2. HeatmapService (Features/Heatmap/HeatmapService.swift):
+   - fetchMuscleGroupLoad() async throws -> [MuscleGroupLoad]
+     — GET /analytics/musclemap/ БЕЗ параметров (период
+     фиксированный 7 дней на сервере). [] → пустой массив
+     (не ошибка).
+   - MuscleGroupLoad — модель в Features/Heatmap/ (не в
+     Core/Models/): muscleGroupId: Int, name: String,
+     load: Double (AU, без верхней границы). Если в
+     контракте поле называется иначе (coefficient) —
+     использовать контрактное имя.
+
+3. HeatmapVM (@Observable @MainActor):
    - state: ViewState<[MuscleGroupLoad]>
-   - MuscleGroupLoad: muscle_group_id, name, sets_count, color_level
+   - load() async — один вызов fetchMuscleGroupLoad()
+     без параметров.
+   - refresh() async — тихий, для pull-to-refresh, при
+     ошибке оставляет данные.
+   - Сортировка: по load убыванию (самые нагруженные
+     сверху). Если бэкенд уже сортирует — не
+     пересортировывать, зафиксируй в changelog. Если нет —
+     сортировать на клиенте.
+   - colorLevel(for load: Double) -> HeatmapColorLevel —
+     чистая функция, unit-тестируемая:
+     * [0, 5) — серый (нет/минимальная нагрузка)
+     * [5, 10) — синий (лёгкая)
+     * [10, 20) — зелёный (средняя)
+     * [20, ∞) — красный (высокая)
+     Границы: 0 включительно, 5 не включается и т.д.
+     Пороги — из AppConfig.
 
-3. HeatmapView:
-   - Сетка карточек 2–3 в ряд (зависит от iPhone SE / Pro Max)
-   - Каждая карточка: название группы + количество подходов + цвет
-   - Цветовая шкала (полуинтервалы):
-     [0, 5) серый, [5, 10) синий, [10, 20) зелёный, [20, ∞) красный
-   - Тёмная тема — приоритет
+4. HeatmapView (переписать из Task 4):
+   - Заголовок «Нагрузка по мышцам» (навбар) + подзаголовок
+     «за последние 7 дней» (текст, не параметр запроса).
+   - Сетка карточек: 2 колонки на iPhone SE, 3 колонки на
+     iPhone 13 Pro / Pro Max (адаптивно, через LazyVGrid
+     с adaptive minimum: ~110 pt).
+   - Карточка (HeatmapCard):
+     * Название группы мышц (крупно).
+     * Значение нагрузки (AU) — крупно.
+     * Фон карточки — цвет по colorLevel (серый/синий/
+       зелёный/красный). В тёмной теме — приглушённые
+       варианты (opacity или адаптивные цвета), чтобы
+       текст оставался читаемым. Контраст текста на фоне
+       — обязательно проверить.
+     * Скруглённые углы (Theme.cornerRadius), padding.
+   - 4 состояния: loading (SkeletonListView из Core/UI),
+     loaded (сетка), empty (EmptyStateView «Нет данных
+     за последние 7 дней»), error (ErrorView с retry).
+   - Pull-to-refresh (тихий refresh).
+   - Тёмная тема — приоритет проверки.
+   - Dynamic Type до .accessibility3 — карточки не
+     разъезжаются (LazyVGrid адаптивный, текст
+     переносится).
 
-4. Тесты:
-   - агрегация подходов
-   - цвет по количеству (граничные случаи 0, 4, 5, 9, 10, 19, 20, 100)
-   - пустой список
+5. Тесты (SlogTests/HeatmapTests.swift):
+   - colorLevel: граничные значения 0, 4.9, 5, 9.9, 10,
+     19.9, 20, 100 — правильный уровень.
+   - HeatmapVM: load → loaded, пусто, ошибка → retry;
+     refresh не сбрасывает данные при ошибке; сортировка
+     по load убыванию (если клиент сортирует).
+   - HeatmapService: fetchMuscleGroupLoad через подменённую
+     сеть (путь БЕЗ параметров, ответ, [] → пустой массив),
+     ошибки → AppError.
+   - Парсинг фикстуры MuscleGroupLoad из контракта.
+   - Если бэкенд возвращает только использованные группы —
+     тест на это (в фикстуре только использованные).
 
 Чего НЕ делать:
-- Не реализовывать интерактивную карту тела (Post-MVP).
-- Не трогать другие Features.
+- Не реализовывать TrafficLight (Task 14) — заглушка.
+- Не трогать Features/Analytics/ (AnalyticsHomeView уже
+  связан с HeatmapView, менять не нужно).
+- Не трогать Features/TrainingSession/, Features/Templates/,
+  Features/Exercises/, Features/Calendar/, Features/Auth/,
+  Features/Profile/, Features/Shell/.
+- Не трогать Core/Models/, Core/Networking/, Core/Storage/,
+  Core/Services/, Core/UI/.
+- Не считать нагрузку локально — только с сервера.
+- Не передавать date_from/date_to в /analytics/musclemap/
+  (период зашит на сервере, 7 дней).
+- Не добавлять фильтр по группам мышц (heatmap показывает
+  все, что вернул бэкенд).
+- Не хардкодить пороги цветов — только через AppConfig.
+- Не добавлять интерактивную карту тела (Post-MVP).
 
-Проверка: xcodebuild build + test exit 0.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: эндпоинт (/analytics/musclemap/,
+без параметров — период фиксированный 7 дней на сервере),
+что возвращает бэкенд (все группы или только
+использованные), сортировка (бэкенд или клиент), пороги
+цветов в AppConfig, как реализована сетка (LazyVGrid,
+колонки), как цвета адаптируются под тёмную тему, что
+проверить в симуляторе, нужна ли ручка.
 ```
 
 **Критерий приёмки:** сетка карточек по группам мышц с цветовым
