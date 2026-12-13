@@ -1315,6 +1315,8 @@ async def get_acwr(
 
 
 async def get_session_load(
+        date_to: date,
+        date_from: date,
         user_id: int,
         db: AsyncSession
 ) -> list[schemas.CalendarSessionLoad] | Exception:
@@ -1322,22 +1324,15 @@ async def get_session_load(
     Получение Acute:Chronic Workload Ratio, соотношение острой и хронической нагрузки (сравнение средней нагрузки за 7 дней и 28 дней)
     """
     try:
-        date_to = date.today()
-        date_from = date_to - timedelta(days=27)
 
-        # Сумма по полю session_load за 28 дней (хроническая нагрузка)
-        session_load_user_db_result = await db.execute(select(models.Calendar.date, models.Calendar.session_load).where(
+        session_load_user_db_result = await db.execute(select(models.Calendar.date, func.sum(models.Calendar.session_load).label("session_load")).where(
             (models.Calendar.date <= date_to) &
             (models.Calendar.date >= date_from) &
-            (models.Calendar.user_id == user_id)))
-        result = [i for i in session_load_user_db_result.mappings().all()]
+            (models.Calendar.user_id == user_id))
+            .group_by(models.Calendar.date)
+            .order_by(models.Calendar.date.asc()))
+        result = session_load_user_db_result.mappings().all()
 
-        # Проверка результата
-        if not result:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                                detail="У вас не было тренировок за последний месяц.")
-
-        # Хроническая нагрузка — средняя за неделю из 28 дней, иначе норма была бы ≈ 0.25 вместо ≈ 1.0
         return result
 
     except SQLAlchemyError as e:

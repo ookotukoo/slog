@@ -1060,7 +1060,9 @@ async def app_get_acwr(
 
 
 @app.get("/analytics/session_load/", tags=["Analytics"], summary="Получение session load за период")
-async def app_get_acwr(
+async def app_session_load(
+        date_from: date,
+        date_to: date,
         db: AsyncSession = Depends(get_db),
         current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
 ) -> list[schemas.CalendarSessionLoad]:
@@ -1070,12 +1072,16 @@ async def app_get_acwr(
     Path параметры:
     -
 
+    Query параметры:
+    - **date_from**: дата начала расчета;
+    - **date_to**: дата окончания расчета;
+
     Возвращает список:
     - **date**: уникальный идентификатор упражнения;
     - **session_load**: начало периода (включительно);
     """
     logging.debug(f"{current_credentials_user.login=}")
-    result = await crud.get_session_load(user_id=current_credentials_user.id, db=db)
+    result = await crud.get_session_load(date_from=date_from, date_to=date_to, user_id=current_credentials_user.id, db=db)
     logging.debug(f"{result=}")
     return result
 
