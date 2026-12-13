@@ -4,7 +4,7 @@ import os
 nonisolated struct AppConfig: Sendable, Equatable {
     static let baseURLKey = "SLOG_API_BASE_URL"
     static let portKey = "SLOG_API_PORT"
-    static let defaultBaseURL = URL(string: "http://localhost:8000")!
+    static let defaultBaseURL = URL(string: "http://192.168.0.103:8000")!
 
     // MARK: - Тренировки
 
@@ -12,6 +12,19 @@ nonisolated struct AppConfig: Sendable, Equatable {
     static let shortTrainingThresholdMinutes = 10
     /// Бэкенд считает `session_load = sRPE × (time // 60)`: меньше минуты даёт 0 и ответ 500.
     static let minimumTrainingSeconds = 60
+
+    // MARK: - Аналитика
+
+    /// Период графиков: от «сегодня − N дней» до сегодня включительно.
+    static let analyticsPeriodDays = 28
+    /// |наклон e1RM| не больше порога (%/нед) — сила стоит на месте.
+    static let plateauE1RMThresholdPctPerWeek = 0.5
+    /// Наклон session_load выше порога (%/нед) при стоящем e1RM — плато, а не стагнация.
+    static let plateauLoadThresholdPctPerWeek = 1.0
+    /// Меньше точек e1RM — тренд не считаем надёжным.
+    static let minDataPointsForTrend = 4
+    /// Ниже — линия плохо объясняет разброс, вывод о тренде не делаем.
+    static let minRSquaredForTrend = 0.2
 
     let baseURL: URL
 
