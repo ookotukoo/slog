@@ -15,6 +15,8 @@ from jwt.exceptions import InvalidTokenError
 
 from backend.models import E1rmDaily
 
+import copy
+
 
 async def get_user(db: AsyncSession, login: str) -> schemas.UserCredentialsSchema | None:
     result = await db.execute(
@@ -1213,7 +1215,7 @@ async def get_muscle_map(
             # тут мы в цикл берем каждое упражнение + подходы
             for exercise in day.training_details:
                 # Тут мы берем каждую группу мышц из упражнения и начинаем считать и добавлять в итоговый словарь
-                for muscle_group in dict_exercises[exercise["exercise_id"]]["muscle_group_in_exercise"]:
+                for muscle_group in copy.deepcopy(dict_exercises[exercise["exercise_id"]]["muscle_group_in_exercise"]):
                     if muscle_group["id"] not in result:
                         muscle_group["coefficient"] = muscle_group["coefficient"] * len(exercise["sets"])
                         result[muscle_group["id"]] = muscle_group
