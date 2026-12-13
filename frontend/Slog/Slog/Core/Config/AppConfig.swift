@@ -26,6 +26,13 @@ nonisolated struct AppConfig: Sendable, Equatable {
     /// Ниже — линия плохо объясняет разброс, вывод о тренде не делаем.
     static let minRSquaredForTrend = 0.2
 
+    // MARK: - Heatmap
+
+    /// Пороги нагрузки группы мышц (AU) из документации бэкенда: ниже первого — серый, дальше синий, зелёный, красный.
+    static let heatmapLightThreshold = 5
+    static let heatmapMediumThreshold = 10
+    static let heatmapHighThreshold = 20
+
     let baseURL: URL
 
     static let current = AppConfig(infoDictionary: Bundle.main.infoDictionary ?? [:])
