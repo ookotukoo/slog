@@ -519,6 +519,41 @@
   (Task 12) будет использовать общий ExercisePickerView
   с excludedExerciseIds: [].
 
+## 2026-12-13 — Task 12 (Analytics)
+
+- Эндпоинты: GET /analytics/e1rm/?exercise_id=&date_from=&date_to=
+  → [E1RMSchema]; GET /analytics/session_load/?date_from=&date_to=
+  → [CalendarSessionLoad] (одна запись на день, сумма AU,
+  ASC, границы включительно). Клиент не агрегирует, не
+  сортирует, не заполняет пропуски нулями.
+- Период — 28 дней (AppConfig.analyticsPeriodDays), сегодня-28
+  .. сегодня, границы включаются.
+- TrendAnalyzer: МНК-регрессия по каждому ряду независимо,
+  slope, intercept, R², нормализация slope/mean*7*100.
+  Отступление: при SS_tot = 0 (все y одинаковые) R² = 1
+  (формула не определена; nil скрывал бы ровное плато в
+  insufficientData). Подтверждено.
+- PlateauDetector: insufficientData (< 4 точек e1RM, R² < 0.2,
+  нет наклона), progress (e1RM > +0.5%/нед), regress
+  (< -0.5%/нед), plateau (e1RM в ±0.5, session_load > +1%/нед),
+  stagnation (иначе). Пороги — AppConfig.
+- Баннер: системный .alert с одной «ОК», показывается при
+  loaded, статус != insufficientData, !bannerAcknowledged.
+  Сброс при смене упражнения, не при pull-to-refresh.
+- График: Swift Charts, две линии (e1RM синяя сплошная,
+  session_load оранжевая пунктирная). Две шкалы Y через
+  нормировку в 0…1 (Swift Charts не умеет вторую ось):
+  относительная амплитуда линий не сравнима, только тренд.
+  Подписи осей пересчитаны обратно (кг / AU).
+- Шрифт графика ограничен .xxLarge (иначе подписи осей
+  налезают); текст под графиком — до .accessibility3.
+  Подтверждено.
+- selectExercise(id:name:) — name опциональный, показывается
+  над графиком.
+- Новые файлы в Features/Analytics/: AnalyticsData,
+  AnalyticsPoint, AnalyticsFormat, DualAxisScale,
+  SessionLoadRecord. Все в фиче, не в Core/.
+
 ## 2026-12-09 — Разное
 
 - В `backend/main.py` — косметические правки (не логика), закоммичены.
@@ -530,8 +565,8 @@
 
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено и запушено:** Task 0–11, 11.1, 12.0, 12.1.
-- **Следующая задача:** Task 12 (Analytics — график e1RM,
+- **Выполнено и запушено:** Task 0–12, 11.1, 12.0, 12.1.
+- **Следующая задача:** Task 13 (Heatmap),
   прогресс последней тренировки, детектор плато).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
