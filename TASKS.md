@@ -2949,6 +2949,54 @@ TrainingDetailView), что excludedExerciseIds =
 в Calendar не менялось.
 ```
 
+## Tast 12.2 - Перегенерировать API_CONTRACT из-за добавления новой ручки session_load
+
+**Промпт**
+```
+Прочитай AGENTS.md и frontend/DECISIONS.md. Не читай backend.
+Мини-задача перед Task 12: обновить frontend/API_CONTRACT.md
+по актуальному Slog/openapi.json.
+
+Разрешено менять только frontend/API_CONTRACT.md.
+
+1. Открой Slog/openapi.json. Сравни с текущим
+   frontend/API_CONTRACT.md — какие эндпоинты, DTO, поля
+   появились или изменились. Не перегенерируй контракт
+   с нуля (потеряются ручные пометки: changelog §10,
+   сноски про heatmap/коэффициент, пометки «ручки нет»).
+   Обнови ТОЧЕЧНО то, что изменилось в openapi.json.
+
+2. Особое внимание — новые ручки для Task 12:
+   - /analytics/e1rm/ — если появилась или изменилась,
+     опиши: метод, путь, параметры (exercise_id, период),
+     ответ (E1RMSchema: date, e1rm_daily), коды, авторизация.
+   - Ручка session_load (путь и параметры — по факту
+     openapi.json) — список (date, session_load) по
+     пользователю и периоду. Опиши в §3 (эндпоинты) и
+     §4 (DTO, если новая схема).
+   - Если появились другие новые ручки/DTO — тоже
+     внеси, но отметь в changelog, что именно.
+
+3. Если в openapi.json есть ручка, которой в контракте
+   не было, — добавь её в правильный раздел (§3 по
+   группам, §4 DTO). Формат — как у существующих ручек
+   в контракте (метод, путь, параметры, тело, ответ,
+   коды, авторизация).
+
+4. В §10 (Changelog контракта) — одна строка с датой:
+   «обновлён из openapi.json: <что добавилось/изменилось>».
+
+5. Не трогать backend, код, DECISIONS.md, TASKS.md.
+   Только API_CONTRACT.md.
+
+Проверка: файл читается, структура разделов сохранена,
+ручные пометки на месте. xcodebuild не нужен (это
+документ, не код).
+
+Changelog: что добавил/изменил в контракте, какие ручки
+для Task 12 теперь описаны, что осталось без изменений.
+```
+
 ## Task 12 — Analytics (e1RM графики, детектор плато)
 
 **Цель:** графики e1RM по упражнению, прогресс последней тренировки, детектор плато.
@@ -2964,44 +3012,229 @@ TrainingDetailView), что excludedExerciseIds =
 
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
-Не читай backend.
+Не читай backend. Task 12.0, 12.1 закрыты, контракт обновлён
+(session_load с date_from/date_to, сумма по дню на бэкенде) —
+начинаем Task 12.
 
-Реализуй аналитику. Разрешено менять только Features/Analytics/ и
-SlogTests/AnalyticsTests.swift.
+Реализуй аналитику: график e1RM и session_load по выбранному
+упражнению за последние 28 дней, детектор плато на основе
+трендов, баннер с рекомендацией перед графиками.
 
-1. AnalyticsService:
-   - e1rm_daily по exercise_id и диапазону дат (GET /e1rm/...)
-   - прогресс последней тренировки (CalendarOutWithProgressSchema.progress)
-   - детектор плато (если есть ручка) — если нет, стоп по §5.7
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Features/Analytics/ (вся папка;
+  переписать AnalyticsHomeView из Task 4, добавить
+  AnalyticsChartsView, AnalyticsVM, AnalyticsService,
+  TrendAnalyzer, PlateauDetector)
+- frontend/Slog/Slog/Core/Config/AppConfig.swift (добавить
+  секцию // MARK: - Аналитика с порогами детектора плато)
+- SlogTests/AnalyticsTests.swift (новый)
 
-2. AnalyticsVM:
-   - выбор упражнения (picker)
-   - выбор диапазона (7/30/90 дней)
-   - state: ViewState<[E1RMRecord]>
-   - прогресс последней тренировки — отдельная секция
+Общий ExercisePickerView уже в Core/UI/ExercisePicker/
+(12.1) — используй его. MuscleGroupChipsView уже в Core/UI/
+(12.0) — внутри общего пикера. Если нужен другой компонент
+в Core/UI — стоп и changelog.
 
-3. AnalyticsChartsView:
-   - Swift Charts: линейный график e1RM по датам
-   - При пустом массиве — empty state
-   - "Прогресс последней тренировки": если progress не пуст —
-     список приростов "Жим лёжа +3 кг"
-   - Детектор плато: если ручка отдаёт признак — показать предупреждение
+Контекст (по контракту, обновлён 2026-12-13):
+- GET /analytics/e1rm/?exercise_id=&date_from=&date_to=
+  → [E1RMSchema] (date, e1rm_daily). Период задаётся
+  параметрами.
+- GET /analytics/session_load/?date_from=&date_to=
+  → [CalendarSessionLoad] (date: date, session_load: int).
+  Период задаётся параметрами. ОДНА запись на день
+  (бэкенд уже суммирует session_load за все тренировки
+  этого дня). [] если тренировок нет.
+- session_load — сумма за день в AU (arbitrary units),
+  большие значения (тысячи) нормальны. Средняя НЕ
+  используется.
+- Клиент НЕ агрегирует session_load (бэкенд уже
+  суммирует). Только сортировка по date, если бэкенд
+  не гарантирует порядок.
+- e1RM не агрегировать (одна запись на день по
+  контракту).
+- E1RMRecord в Core/Models/ уже есть (Task 2).
+- ExercisePickerView (Core/UI/ExercisePicker/) — общий
+  пикер (12.1). API: ExercisePickerView(title:
+  excludedExerciseIds: onSelect:).
+- APIClient — @Environment(\.apiClient).
+- AppLocale.current = ru_RU, AppCalendar.current.
+- Swift Charts доступен (iOS 17).
+- AppError.forbidden нет, 403 → .server(message).
+- Haptics: HapticEngine.success/warning/error.
 
-4. AnalyticsHomeView (переписать из Task 4):
-   - Три строки: "Графики прогресса" → AnalyticsChartsView,
-     "Нагрузка по мышцам" → HeatmapView (Task 13),
-     "Светофор нагрузки" → TrafficLightView (Task 14)
+1. AppConfig.swift — секция // MARK: - Аналитика:
+   - static let analyticsPeriodDays = 28
+   - static let plateauE1RMThresholdPctPerWeek = 0.5
+   - static let plateauLoadThresholdPctPerWeek = 1.0
+   - static let minDataPointsForTrend = 4
+   - static let minRSquaredForTrend = 0.2
+   Использовать эти константы, не хардкодить.
 
-5. Тесты:
-   - парсинг progress
-   - парсинг e1rm
-   - выбор диапазона
+2. AnalyticsService (Features/Analytics/AnalyticsService.swift):
+   - fetchE1RM(exerciseId: Int, from: Date, to: Date)
+     async throws -> [E1RMRecord] — GET /analytics/e1rm/
+     с параметрами.
+   - fetchSessionLoad(from: Date, to: Date) async throws
+     -> [SessionLoadRecord] — GET /analytics/session_load/
+     с параметрами date_from, date_to. SessionLoadRecord
+     — минимальная модель (date: Date, sessionLoad: Double)
+     в Features/Analytics/ (не в Core/Models/).
+     Клиент НЕ агрегирует (бэкенд суммирует по дню).
+     Отсортировать по date (если бэкенд не гарантирует
+     порядок — зафиксируй в changelog, что проверил).
+
+3. TrendAnalyzer (Features/Analytics/TrendAnalyzer.swift) —
+   чистая логика, unit-тестируемая, без UI:
+   - Линейная регрессия (МНК) по ряду (дата, значение):
+     * x = количество дней от начала периода (0..27),
+       Double.
+     * y = значение (e1RM кг или session_load AU).
+     * slope = Σ((x_i - x̄)(y_i - ȳ)) / Σ((x_i - x̄)²)
+     * intercept = ȳ - slope * x̄
+     * R² = 1 - SS_res / SS_tot, где
+       SS_res = Σ(y_i - (slope*x_i + intercept))²,
+       SS_tot = Σ(y_i - ȳ)².
+     * Если точек < 2 или все x одинаковые — nil.
+   - Нормализация наклона:
+     * mean = среднее y.
+     * slopePctPerWeek = (slope / mean) * 7 * 100.
+       Если mean == 0 — вернуть 0.
+   - Ряды НЕЗАВИСИМЫ: e1RM и session_load могут быть в
+     разные дни, не выравнивать по общим датам. Оба за
+     период сегодня-28 .. сегодня.
+
+4. PlateauDetector (Features/Analytics/PlateauDetector.swift):
+   - enum TrendStatus { case progress, plateau, stagnation,
+     regress, insufficientData }
+   - func detect(e1rmSlopePctPerWeek: Double?,
+     e1rmRSquared: Double?,
+     loadSlopePctPerWeek: Double?,
+     e1rmPointCount: Int) -> TrendStatus
+   - Правила:
+     * e1rmPointCount < minDataPointsForTrend ИЛИ
+       e1rmSlopePctPerWeek == nil ИЛИ
+       e1rmRSquared == nil ИЛИ
+       e1rmRSquared < minRSquaredForTrend →
+       .insufficientData.
+     * e1rmSlopePctPerWeek > plateauE1RMThresholdPctPerWeek
+       → .progress.
+     * e1rmSlopePctPerWeek < -plateauE1RMThresholdPctPerWeek
+       → .regress.
+     * Иначе (e1RM в пределах ±порога):
+       - loadSlopePctPerWeek != nil и >
+         plateauLoadThresholdPctPerWeek → .plateau.
+       - иначе → .stagnation.
+
+5. AnalyticsVM (@Observable @MainActor):
+   - state: ViewState<AnalyticsData>. AnalyticsData:
+     e1rmPoints: [(date, Double)],
+     loadPoints: [(date, Double)], trendStatus: TrendStatus,
+     e1rmSlope, loadSlope, e1rmRSquared.
+   - selectedExerciseId: Int?
+   - bannerAcknowledged: Bool — при смене упражнения
+     сбросить в false.
+   - load() async — e1RM (сегодня-28..сегодня) и
+     session_load (те же даты) параллельно, независимо.
+     Регрессия через TrendAnalyzer, статус через
+     PlateauDetector.
+   - selectExercise(id:) async — загрузка, сброс
+     bannerAcknowledged.
+   - refresh() async — тихий, при ошибке оставляет данные,
+     bannerAcknowledged не сбрасывает.
+   - acknowledgeBanner() — bannerAcknowledged = true.
+
+6. AnalyticsHomeView (переписать из Task 4):
+   - Три строки: «Графики прогресса» → AnalyticsChartsView;
+     «Нагрузка по мышцам» → HeatmapView (Task 13, заглушка);
+     «Светофор нагрузки» → TrafficLightView (Task 14,
+     заглушка).
+
+7. AnalyticsChartsView:
+   - Пикер: ExercisePickerView(title: "Выбрать упражнение",
+     excludedExerciseIds: [],
+     onSelect: { vm.selectExercise(id: $0.id) }).
+   - Нет упражнения — EmptyStateView «Выберите упражнение
+     для графика».
+   - Баннер ПЕРЕД графиками:
+     * Показывать, если !bannerAcknowledged,
+       state == .loaded,
+       trendStatus != .insufficientData.
+     * Системный .alert с одной кнопкой «ОК».
+     * Текст:
+       - .progress: «Прогресс! Сила растёт. Продолжайте
+         в том же духе.»
+       - .plateau: «Плато: нагрузка растёт, а сила
+         стоит. Рекомендуется отдых или разгрузочная
+         неделя.»
+       - .stagnation: «Стагнация: ни сила, ни нагрузка
+         не растут. Попробуйте изменить программу.»
+       - .regress: «Регресс: сила падает. Проверьте
+         сон, питание и восстановление.»
+     * После «ОК» — acknowledgeBanner(), графики.
+   - График (Swift Charts):
+     * Две линии: e1RM (кг) и session_load (AU), разные
+       цвета, легенда.
+     * Ось X — даты за 28 дней (сегодня-28..сегодня),
+       формат «дд.мм» (AppLocale).
+     * Ось Y — две шкалы (левая e1RM кг, правая
+       session_load AU).
+     * Точки + линии, подписи осей.
+     * Loading / loaded / empty / error (ViewState).
+   - Под графиком — сводка трендов (если R² достаточный):
+     «e1RM: +0.8%/нед, session_load: +1.5%/нед». Если R²
+     низкий — «Тренд слабый, нужно больше данных».
+   - Pull-to-refresh (тихий refresh, bannerAcknowledged
+     не сбрасывать).
+
+8. Тесты (SlogTests/AnalyticsTests.swift):
+   - TrendAnalyzer: регрессия на известных точках ((0,100),
+     (7,105), (14,110) → slope 10/14, R² 1.0);
+     нормализация (slope/mean*7*100); шумный R²; 0/1/2
+     точки — nil; все x одинаковые — nil; mean == 0.
+   - PlateauDetector: все комбинации статусов по правилам
+     п.4; граничные ±0.5, ±1.0; R² < 0.2 →
+     insufficientData; точек < 4 → insufficientData;
+     loadSlope == nil, e1RM в норме → stagnation.
+   - AnalyticsService: fetchE1RM (путь, параметры, ответ),
+     fetchSessionLoad (путь, параметры date_from/date_to,
+     ответ, [] → пустой массив), сортировка, ошибки →
+     AppError.
+   - AnalyticsVM: load → loaded, пусто, ошибка → retry;
+     selectExercise → загрузка, сброс bannerAcknowledged;
+     refresh не сбрасывает данные; acknowledgeBanner.
+   - Парсинг фикстур e1RM и session_load.
+   - Пикер не тестировать — общий (ExercisePickerTests).
 
 Чего НЕ делать:
-- Не реализовывать Heatmap / Traffic Light (Task 13, 14).
-- Не трогать другие Features.
+- Не реализовывать Heatmap (Task 13) и TrafficLight
+  (Task 14) — заглушки.
+- Не создавать свой пикер — общий ExercisePickerView.
+- Не трогать Features/TrainingSession/, Features/Templates/,
+  Features/Exercises/, Features/Calendar/, Features/Auth/,
+  Features/Profile/, Features/Shell/.
+- Не трогать Core/Models/, Core/Networking/, Core/Storage/,
+  Core/Services/, Core/UI/.
+- Не считать e1RM или session_load локально — только
+  с сервера.
+- Не агрегировать session_load на клиенте (бэкенд
+  суммирует по дню).
+- Не добавлять progress последней тренировки (POST/PUT) —
+  отдельная задача.
+- Не реализовывать «недостаточно данных» как ошибку —
+  TrendStatus.insufficientData, empty state без баннера.
+- Не хардкодить пороги — только через AppConfig.
 
-Проверка: xcodebuild build + test exit 0.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: эндпоинты (e1rm, session_load
+с date_from/date_to), формулы регрессии и нормализации,
+правила классификации, пороги в AppConfig, что session_load
+уже сумма по дню (клиент не агрегирует), баннер (alert,
+когда показывается, когда сбрасывается), график (Swift
+Charts, две линии, две шкалы), что проверить в
+симуляторе, нужна ли ручка.
 ```
 
 **Критерий приёмки:** график e1RM по выбранному упражнению, прогресс

@@ -166,10 +166,12 @@ Logout — чисто клиентский: удалить оба токена �
 | 25 | GET | `/analytics/musclemap/` | 🔒 | — | `[MuscleGroupCoefSchemaForMuscleMap]` |
 | 25a | GET | `/analytics/e1rm/?exercise_id=&date_from=&date_to=` | 🔒 | — | `[E1RMSchema]` |
 | 26 | GET | `/analytics/acwr/` | 🔒 | — | `number` |
+| 26a | GET | `/analytics/session_load/?date_from=&date_to=` | 🔒 | — | `[CalendarSessionLoad]` |
 
 Path-параметры: `id` — `integer`; `date` — `string`, формат `date` (`YYYY-MM-DD`, например `2025-01-31`).
-Query-параметры — только у `GET /calendar/` (`date_from`, `date_to`: `date`, обяз.) и
-`GET /analytics/e1rm/` (`exercise_id`: `integer`, `date_from`, `date_to`: `date`, все обяз.).
+Query-параметры — только у `GET /calendar/` (`date_from`, `date_to`: `date`, обяз.),
+`GET /analytics/e1rm/` (`exercise_id`: `integer`, `date_from`, `date_to`: `date`, все обяз.) и
+`GET /analytics/session_load/` (`date_from`, `date_to`: `date`, обяз.).
 
 ### 3.2. Детали по ручкам
 
@@ -331,6 +333,28 @@ Query-параметры — только у `GET /calendar/` (`date_from`, `dat
 Дни с `e1rm_daily = 0` (только свой вес или все подходы > 12 повторений) не возвращаются.
 Нет данных → `200 []`.
 Коды: `200`, `401`, `422` (нет параметра, неверный формат или `date_from > date_to`), `500`.
+
+#### Analytics / Session Load
+
+**26a. `GET /analytics/session_load/?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD`** 🔒 —
+сессионная нагрузка пользователя за период. Пользователь — из токена.
+Query-параметры (оба **обязательны**, `string`, формат `date`):
+`date_from` — начало периода, `date_to` — конец периода, границы **включительные**
+(как у `GET /calendar/` и `/analytics/e1rm/`; подтверждено человеком). Path-параметров нет.
+Ответ — `[CalendarSessionLoad]` (п. 4.5): `date` + `session_load`.
+**Одна запись на день, `session_load` — сумма за день (AU)** (бэкенд суммирует
+`sRPE × (time // 60)` всех тренировок этого дня). **`[]` если тренировок нет (не `404`).**
+Отсортировано по `date` ASC (подтверждено человеком) — клиент не сортирует.
+Дней без тренировок в ответе нет; клиент не дополняет нулями (`session_load = 0` — это
+«тренировался без нагрузки», а не «не тренировался»; график и регрессия — только по
+фактическим точкам).
+Коды (openapi.json): `200`, `422` (нет параметра / неверный формат даты); плюс общие `401`, `500`.
+⚠️ В openapi.json не указано (бэкенд не читаем):
+- что при `date_from > date_to` — фронт передаёт только корректный период.
+⚠️ `description` ручки в openapi.json устарел и с ошибкой копипасты: упоминает «последние
+28 дней» (период теперь задаётся параметрами), поля описаны неверно (`date` —
+«идентификатор упражнения», `session_load` — «начало периода»); верны `parameters` и схема
+`CalendarSessionLoad`.
 
 ---
 
@@ -555,6 +579,12 @@ Query-параметры — только у `GET /calendar/` (`date_from`, `dat
 | `exercise_id` | int | да | |
 | `e1rm_daily` | number | да | `> 0`; в `progress` — **прирост** к прошлому максимуму, в `/analytics/e1rm/` — абсолютное значение, кг |
 
+**`CalendarSessionLoad`** — элемент ответа `GET /analytics/session_load/`:
+| Поле | Тип | Обяз. | Примечание |
+|---|---|---|---|
+| `date` | date | да | дата тренировки |
+| `session_load` | int | да | `sRPE × (time // 60)`; ограничений в схеме нет |
+
 ### 4.6. Ошибки
 
 **`HTTPValidationError`** — `detail: [ValidationError]`.
@@ -574,15 +604,16 @@ Query-параметры — только у `GET /calendar/` (`date_from`, `dat
 
 - **Пагинации нет.** Все списки отдаются целиком.
 - Фильтры: дата в path у `/calendar/{date}/`; период (`date_from`, `date_to`, включительно)
-  у `GET /calendar/` и `GET /analytics/e1rm/` (+ `exercise_id`).
+  у `GET /calendar/`, `GET /analytics/e1rm/` (+ `exercise_id`) и `GET /analytics/session_load/`.
 - Сортировку гарантируют только `GET /calendar/` (по `date`, `id`) и `GET /analytics/e1rm/`
-  (по `date`). В остальных списках порядок не гарантирован — сортировать на клиенте
+  (по `date`), `GET /analytics/session_load/` (по `date` ASC). В остальных списках порядок не гарантирован — сортировать на клиенте
   (упражнения — по `name`, тренировки за день — по `id`, подходы — по `approach_number`).
 - Пустые списки: большинство list-ручек отдают **`404`** вместо `[]`
   (`/exercise/all/`, `/trainingtemplate/all/`, `/user/trainingtemplates/`,
   `GET /calendar/{date}/`, `/typeofexercise/all/`, `/musclegroup/all/`).
   Фронт для этих ручек маппит `404` → `ViewState.empty`.
-  `/analytics/musclemap/`, `GET /calendar/` (период) и `/analytics/e1rm/` отдают `[]` с `200`.
+  `/analytics/musclemap/`, `GET /calendar/` (период), `/analytics/e1rm/` и
+  `/analytics/session_load/` отдают `[]` с `200`.
 
 ---
 
@@ -635,7 +666,7 @@ Envelope стандартный FastAPI, без кастомных обрабо�
 | **Calendar** | `GET /calendar/?date_from=&date_to=`, `GET /calendar/{date}/`, `DELETE /calendar/{date}/{id}` | Месячная сетка — одним запросом за месяц; день — по дате. |
 | **Training Session** | `POST /calendar/{date}/`, `PUT /calendar/{date}/{id}`, `GET /exercise/all/` | Свободная тренировка или по шаблону (подставить `details` шаблона в `training_details`). `time` = секунды между «Начать» и «Сохранить». Показывать `progress` (рекорды e1RM) после сохранения. |
 | **Templates** | `GET /user/trainingtemplates/`, `GET /trainingtemplate/all/`, `POST /trainingtemplate/add/`, `PUT /trainingtemplate/{id}/`, `DELETE /trainingtemplate/{id}/` | Нет `GET /trainingtemplate/{id}/` — детали брать из `/trainingtemplate/all/`. |
-| **Analytics** | `GET /analytics/e1rm/`, `progress` из ответов Training Session | График e1RM по упражнению за период. Признака плато бэкенд не отдаёт. |
+| **Analytics** | `GET /analytics/e1rm/`, `GET /analytics/session_load/`, `progress` из ответов Training Session | График e1RM по упражнению за период; график session_load — за период `date_from`/`date_to` (по пользователю, не по упражнению; одна точка на день, сумма за день). Признака плато бэкенд не отдаёт. |
 | **Heatmap** | `GET /analytics/musclemap/` | Последние 8 дней, пороги цвета 5/10/20. |
 | **Traffic Light** | `GET /analytics/acwr/` | Одно число; пороги светофора не определены бэкендом. |
 | *(Admin, вне MVP)* | `POST/DELETE /typeofexercise/*`, `POST/DELETE /musclegroup/*` | Только для роли `admin`. |
@@ -658,6 +689,9 @@ Envelope стандартный FastAPI, без кастомных обрабо�
 6. Ограничения `POST/PUT /calendar` (`sRPE` 1…10, `time ≥ 60`, ≥ 1 подход) нарушаются → `500`,
    а не `422`; фронт валидирует сам.
 7. `PUT /trainingtemplate/{id}/` не проверяет владельца шаблона.
+8. `GET /analytics/session_load/`: отсортировано по `date` ASC (подтверждено человеком), дней
+   без тренировок в ответе нет; клиент не дополняет нулями (см. 26a). Период (границы
+   включительные), суммирование по дню и `[]` на пустой период — подтверждены (2026-12-13).
 
 ---
 
@@ -666,3 +700,7 @@ Envelope стандартный FastAPI, без кастомных обрабо�
 - 2026-12-09 (Task 8): добавлены `PUT /exercise/{id}/` (тело и ответ `ExercisesSchema`) и `DELETE /exercise/{id}/` (ответ `ExercisesSchema`) из `openapi.json`.
 - 2026-12-09: `coefficient`: добавлено ограничение сверху `≤ 1` (из `openapi.json`); нижняя граница по-прежнему строгая `> 0`.
 - 2026-12-09: heatmap получил отдельную схему `MuscleGroupCoefSchemaForMuscleMap`, `coefficient` без верхней границы (из `openapi.json`).
+- 2026-12-13: обновлён из openapi.json: добавлены `GET /analytics/session_load/` (26a, без параметров, последние 28 дней) и схема `CalendarSessionLoad` (`date`, `session_load`); `/analytics/e1rm/` и остальные ручки/DTO не изменились.
+- 2026-12-13 — session_load: добавлены date_from/date_to, бэкенд суммирует session_load по дню. `GET /analytics/session_load/` принимает обязательные query `date_from`, `date_to` (`date`), появился код `422`; ответ `[CalendarSessionLoad]` — одна запись на день, `[]` если тренировок нет. Схема `CalendarSessionLoad` не изменилась. Обновлены §3.1, §3.2 (26a), §5, §8, §9.
+- 2026-12-13 — session_load: границы `date_from`/`date_to` включительные (подтверждено человеком), пометка ⚠️ в 26a и §9 п. 8 снята.
+- 2026-12-13 — session_load: ответ отсортирован по `date` ASC (подтверждено человеком, клиент не сортирует); дней без тренировок в ответе нет, клиент не дополняет нулями. Пометки ⚠️ по сортировке и пропускам в 26a сняты; обновлены §3.2, §5, §9 п. 8.
