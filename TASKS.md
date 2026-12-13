@@ -3013,7 +3013,7 @@ Changelog: что добавил/изменил в контракте, каки�
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
 Не читай backend. Task 12.0, 12.1 закрыты, контракт обновлён
-(session_load с date_from/date_to, сумма по дню на бэкенде) —
+(session_load с date_from/date_to, сумма по дню, ASC на бэкенде) —
 начинаем Task 12.
 
 Реализуй аналитику: график e1RM и session_load по выбранному
@@ -3037,20 +3037,26 @@ Changelog: что добавил/изменил в контракте, каки�
 Контекст (по контракту, обновлён 2026-12-13):
 - GET /analytics/e1rm/?exercise_id=&date_from=&date_to=
   → [E1RMSchema] (date, e1rm_daily). Период задаётся
-  параметрами.
+  параметрами, границы включаются.
 - GET /analytics/session_load/?date_from=&date_to=
   → [CalendarSessionLoad] (date: date, session_load: int).
-  Период задаётся параметрами. ОДНА запись на день
-  (бэкенд уже суммирует session_load за все тренировки
-  этого дня). [] если тренировок нет.
+  Период задаётся параметрами, границы включаются.
+  ОДНА запись на день (бэкенд уже суммирует session_load
+  за все тренировки этого дня). Ответ отсортирован по
+  date ASC (подтверждено). [] если тренировок нет.
 - session_load — сумма за день в AU (arbitrary units),
   большие значения (тысячи) нормальны. Средняя НЕ
   используется.
-- Клиент НЕ агрегирует session_load (бэкенд уже
-  суммирует). Только сортировка по date, если бэкенд
-  не гарантирует порядок.
-- e1RM не агрегировать (одна запись на день по
-  контракту).
+- Клиент НЕ агрегирует session_load (бэкенд суммирует
+  по дню) и НЕ сортирует (бэкенд отдаёт ASC). Потребляем
+  в порядке ответа.
+- Дней без тренировок в ответе НЕТ. Клиент НЕ дополняет
+  нулями: session_load = 0 означал бы «тренировался без
+  нагрузки», а не «не тренировался». Для графика —
+  соединяем только фактические точки; для регрессии —
+  только фактические точки (нули исказят тренд).
+- e1RM не агрегировать и не сортировать (одна запись на
+  день, порядок по контракту).
 - E1RMRecord в Core/Models/ уже есть (Task 2).
 - ExercisePickerView (Core/UI/ExercisePicker/) — общий
   пикер (12.1). API: ExercisePickerView(title:
@@ -3072,15 +3078,16 @@ Changelog: что добавил/изменил в контракте, каки�
 2. AnalyticsService (Features/Analytics/AnalyticsService.swift):
    - fetchE1RM(exerciseId: Int, from: Date, to: Date)
      async throws -> [E1RMRecord] — GET /analytics/e1rm/
-     с параметрами.
+     с параметрами date_from, date_to (формат YYYY-MM-DD,
+     через AppCalendar/JSONCoding — как в DayDetailService).
    - fetchSessionLoad(from: Date, to: Date) async throws
      -> [SessionLoadRecord] — GET /analytics/session_load/
      с параметрами date_from, date_to. SessionLoadRecord
      — минимальная модель (date: Date, sessionLoad: Double)
      в Features/Analytics/ (не в Core/Models/).
-     Клиент НЕ агрегирует (бэкенд суммирует по дню).
-     Отсортировать по date (если бэкенд не гарантирует
-     порядок — зафиксируй в changelog, что проверил).
+     Клиент НЕ агрегирует и НЕ сортирует (бэкенд уже
+     суммирует по дню и отдаёт ASC). Потребляем в
+     порядке ответа. [] → пустой массив (не ошибка).
 
 3. TrendAnalyzer (Features/Analytics/TrendAnalyzer.swift) —
    чистая логика, unit-тестируемая, без UI:
@@ -3100,7 +3107,8 @@ Changelog: что добавил/изменил в контракте, каки�
        Если mean == 0 — вернуть 0.
    - Ряды НЕЗАВИСИМЫ: e1RM и session_load могут быть в
      разные дни, не выравнивать по общим датам. Оба за
-     период сегодня-28 .. сегодня.
+     период сегодня-28 .. сегодня. Пропуски не
+     заполняются нулями (см. контекст).
 
 4. PlateauDetector (Features/Analytics/PlateauDetector.swift):
    - enum TrendStatus { case progress, plateau, stagnation,
@@ -3144,9 +3152,11 @@ Changelog: что добавил/изменил в контракте, каки�
 
 6. AnalyticsHomeView (переписать из Task 4):
    - Три строки: «Графики прогресса» → AnalyticsChartsView;
-     «Нагрузка по мышцам» → HeatmapView (Task 13, заглушка);
+     «Нагрузка по мышцам» → HeatmapView (Task 13, заглушка
+     «Раздел в разработке», если ещё нет);
      «Светофор нагрузки» → TrafficLightView (Task 14,
      заглушка).
+   - Только навигация, никакой логики.
 
 7. AnalyticsChartsView:
    - Пикер: ExercisePickerView(title: "Выбрать упражнение",
@@ -3184,6 +3194,9 @@ Changelog: что добавил/изменил в контракте, каки�
      низкий — «Тренд слабый, нужно больше данных».
    - Pull-to-refresh (тихий refresh, bannerAcknowledged
      не сбрасывать).
+   - Тёмная тема — приоритет, график читаемый.
+   - Dynamic Type до .accessibility3 — график не
+     разъезжается.
 
 8. Тесты (SlogTests/AnalyticsTests.swift):
    - TrendAnalyzer: регрессия на известных точках ((0,100),
@@ -3196,18 +3209,21 @@ Changelog: что добавил/изменил в контракте, каки�
      loadSlope == nil, e1RM в норме → stagnation.
    - AnalyticsService: fetchE1RM (путь, параметры, ответ),
      fetchSessionLoad (путь, параметры date_from/date_to,
-     ответ, [] → пустой массив), сортировка, ошибки →
-     AppError.
+     ответ, [] → пустой массив), порядок из ответа
+     сохраняется (клиент не пересортировывает), ошибки
+     → AppError.
    - AnalyticsVM: load → loaded, пусто, ошибка → retry;
      selectExercise → загрузка, сброс bannerAcknowledged;
      refresh не сбрасывает данные; acknowledgeBanner.
-   - Парсинг фикстур e1RM и session_load.
+   - Парсинг фикстур e1RM и session_load (реальные
+     фикстуры из контракта).
    - Пикер не тестировать — общий (ExercisePickerTests).
 
 Чего НЕ делать:
 - Не реализовывать Heatmap (Task 13) и TrafficLight
   (Task 14) — заглушки.
-- Не создавать свой пикер — общий ExercisePickerView.
+- Не создавать свой пикер — общий ExercisePickerView
+  из Core/UI/ExercisePicker/.
 - Не трогать Features/TrainingSession/, Features/Templates/,
   Features/Exercises/, Features/Calendar/, Features/Auth/,
   Features/Profile/, Features/Shell/.
@@ -3215,8 +3231,9 @@ Changelog: что добавил/изменил в контракте, каки�
   Core/Services/, Core/UI/.
 - Не считать e1RM или session_load локально — только
   с сервера.
-- Не агрегировать session_load на клиенте (бэкенд
-  суммирует по дню).
+- Не агрегировать и не сортировать session_load на
+  клиенте (бэкенд суммирует по дню и отдаёт ASC).
+- Не заполнять пропуски (дни без тренировок) нулями.
 - Не добавлять progress последней тренировки (POST/PUT) —
   отдельная задача.
 - Не реализовывать «недостаточно данных» как ошибку —
@@ -3230,11 +3247,13 @@ exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
 
 Changelog по §8 AGENTS.md: эндпоинты (e1rm, session_load
 с date_from/date_to), формулы регрессии и нормализации,
-правила классификации, пороги в AppConfig, что session_load
-уже сумма по дню (клиент не агрегирует), баннер (alert,
-когда показывается, когда сбрасывается), график (Swift
-Charts, две линии, две шкалы), что проверить в
-симуляторе, нужна ли ручка.
+правила классификации (progress/plateau/stagnation/
+regress/insufficientData), пороги в AppConfig, что
+session_load уже сумма по дню и ASC (клиент не агрегирует,
+не сортирует, не заполняет нулями), баннер (alert, когда
+показывается, когда сбрасывается), график (Swift Charts,
+две линии, две шкалы), что проверить в симуляторе, нужна
+ли ручка.
 ```
 
 **Критерий приёмки:** график e1RM по выбранному упражнению, прогресс
