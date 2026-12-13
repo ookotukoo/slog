@@ -1161,7 +1161,7 @@ async def delete_training(date: date,
 
 
 #=======================================================================================================================
-#                           Добавление, получение, изменение и удаление тренировок.
+#                                                Различные аналитики.
 #=======================================================================================================================
 
 
@@ -1279,9 +1279,6 @@ async def get_acwr(
         # Границы включительные: ровно 7 и 28 дней, заканчивая вчерашним
         middle_date = end_date - timedelta(days=6)
         start_date = end_date - timedelta(days=27)
-        print(start_date)
-        print(middle_date)
-        print(end_date)
 
         # Сумма по полю session_load за 28 дней (хроническая нагрузка)
         chronic_workload_db_result = await db.execute(select(func.sum(models.Calendar.session_load)).where(
@@ -1315,4 +1312,43 @@ async def get_acwr(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Внутренняя ошибка сервера."
         )
+
+
+async def get_session_load(
+        user_id: int,
+        db: AsyncSession
+) -> list[schemas.CalendarSessionLoad] | Exception:
+    """
+    Получение Acute:Chronic Workload Ratio, соотношение острой и хронической нагрузки (сравнение средней нагрузки за 7 дней и 28 дней)
+    """
+    try:
+        date_to = date.today()
+        date_from = date_to - timedelta(days=27)
+
+        # Сумма по полю session_load за 28 дней (хроническая нагрузка)
+        session_load_user_db_result = await db.execute(select(models.Calendar.date, models.Calendar.session_load).where(
+            (models.Calendar.date <= date_to) &
+            (models.Calendar.date >= date_from) &
+            (models.Calendar.user_id == user_id)))
+        result = [i for i in session_load_user_db_result.mappings().all()]
+
+        # Проверка результата
+        if not result:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="У вас не было тренировок за последний месяц.")
+
+        # Хроническая нагрузка — средняя за неделю из 28 дней, иначе норма была бы ≈ 0.25 вместо ≈ 1.0
+        return result
+
+    except SQLAlchemyError as e:
+        error_msg = str(e)
+
+        print(f"SQLAlchemyError в get_srpe: {error_msg}")
+        print(f"Параметры запроса: {user_id=}")
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Внутренняя ошибка сервера."
+        )
+
 

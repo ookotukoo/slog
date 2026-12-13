@@ -1059,6 +1059,27 @@ async def app_get_acwr(
     return result
 
 
+@app.get("/analytics/session_load/", tags=["Analytics"], summary="Получение session load за период")
+async def app_get_acwr(
+        db: AsyncSession = Depends(get_db),
+        current_credentials_user: schemas.UserCredentialsSchema = Depends(get_current_user)
+) -> list[schemas.CalendarSessionLoad]:
+    """
+    Метод для получения сессионной нагрузки за последние 28 дней (включая сегодня).
+
+    Path параметры:
+    -
+
+    Возвращает список:
+    - **date**: уникальный идентификатор упражнения;
+    - **session_load**: начало периода (включительно);
+    """
+    logging.debug(f"{current_credentials_user.login=}")
+    result = await crud.get_session_load(user_id=current_credentials_user.id, db=db)
+    logging.debug(f"{result=}")
+    return result
+
+
 #=======================================================================================================================
 #                                                  Страницы
 #=======================================================================================================================

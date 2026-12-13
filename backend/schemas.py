@@ -168,3 +168,7 @@ class E1RMSchema(BaseModel):
 
 class CalendarOutWithProgressSchema(CalendarOutSchema):
     progress: List[E1RMSchema]
+
+class CalendarSessionLoad(BaseModel):
+    date: datetime.date
+    session_load: int
