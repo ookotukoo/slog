@@ -3448,35 +3448,227 @@ Changelog по §8 AGENTS.md: эндпоинт (/analytics/musclemap/,
 
 ```
 Прочитай AGENTS.md, frontend/DECISIONS.md и frontend/API_CONTRACT.md.
-Не читай backend.
+Не читай backend. Task 13 закрыт — начинаем Task 14.
 
-Реализуй индикатор травмобезопасности. Разрешено менять только
-Features/TrafficLight/, ActiveTrainingView.swift и SlogTests/TrafficLightTests.swift.
+Реализуй индикатор травмобезопасности (Traffic Light) на
+основе отношения острой нагрузки к хронической (ACWR,
+acute:chronic workload ratio). Два места: отдельный экран
+из Analytics и компактный баннер в начале активной
+тренировки.
 
-1. TrafficLightService:
-   - ручка возвращает число (отношение острой нагрузки к хронической)
-   - если порогов в контракте нет — стоп по §5.7, спросить человека
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Features/TrafficLight/ (вся папка;
+  переписать TrafficLightView из Task 4, добавить
+  TrafficLightVM, TrafficLightService, TrafficLightLevel,
+  TrafficLightBanner, вспомогательные)
+- frontend/Slog/Slog/Features/TrainingSession/ActiveTrainingView.swift
+  (только встраивание баннера в начало экрана, больше
+  ничего не менять)
+- frontend/Slog/Slog/Core/Config/AppConfig.swift (секция
+  // MARK: - TrafficLight с порогами ACWR)
+- SlogTests/TrafficLightTests.swift (новый)
 
-2. TrafficLightVM:
-   - state: ViewState<TrafficLightLevel>
-   - level: .green / .yellow / .red / .unknown
+Если нужен компонент в Core/UI — не добавляй, стоп и
+changelog.
 
-3. TrafficLightView (отдельный экран из Analytics):
-   - число + уровень + объяснение
-   - рекомендации по уровню
+0. Проверь API_CONTRACT.md:
+   - Ручка Traffic Light (в обсуждениях — что-то вроде
+     /analytics/traffic_light/ или аналог). Что возвращает:
+     * готовый уровень (green/yellow/red) — использовать
+       как есть, пороги не нужны;
+     * число ACWR (ratio, Double) — пороги задаём на клиенте
+       (см. п.1);
+     * null/0 — нет данных для расчёта (недостаточно
+       тренировок в истории), показать «Недостаточно
+       данных», баннер скрыть.
+     Точный путь, параметры, ответ — по контракту. Если
+     ручки НЕТ — СТОП по §5.7, напиши в changelog «Для
+     Task 14 нужна ручка X: что принимает, что возвращает,
+     зачем». Не угадывать, не считать ACWR локально.
+   - Если ручка возвращает число, но в контракте есть
+     описание порогов — использовать их. Если порогов в
+     контракте нет — используем стандартные ACWR из
+     литературы (см. п.1), зафиксировать в changelog и
+     DECISIONS.md «пороги заданы на клиенте, стандартные
+     ACWR, подтверждены человеком».
 
-4. TrafficLightBanner (компонент):
-   - цветной баннер в начале ActiveTrainingView
-   - зелёный (норм), жёлтый (осторожно), красный (высокий риск)
-   - компактный, не занимает много места
+Контекст:
+- AnalyticsHomeView (Task 12) уже ведёт строку «Светофор
+  нагрузки» на TrafficLightView. AnalyticsHomeView НЕ
+  трогать, только переписать TrafficLightView.
+- ActiveTrainingView (Task 9/10) — экран тренировки, в
+  начале списка упражнений встроить TrafficLightBanner.
+  ActiveTrainingView используется и для create, и для
+  edit. Баннер показывать ТОЛЬКО в режиме create (новая
+  тренировка), в edit (прошлая тренировка) — не
+  показывать, потому что acute/chronic — про текущее
+  состояние перед тренировкой, а не про прошлую.
+  Как определить режим — по ActiveTrainingVM (mode),
+  если есть; если нет — по startTime != nil (create
+  сегодня) или trainingDate == сегодня.
+- APIClient — @Environment(\.apiClient).
+- AppLocale.current = ru_RU.
+- AppError.forbidden нет, 403 → .server(message).
+- Haptics не нужны (traffic light — только просмотр).
 
-5. Тесты:
-   - выбор уровня по числу (граничные значения)
+1. AppConfig.swift — секция // MARK: - TrafficLight
+   (только если ручка возвращает число, не готовый
+   уровень; если готовый уровень — секцию не добавлять):
+   - static let acwrUndertrainedThreshold = 0.8
+   - static let acwrOptimalUpperThreshold = 1.3
+   - static let acwrCautionUpperThreshold = 1.5
+   Стандартные пороги ACWR из литературы:
+   * < 0.8 — недостаточная нагрузка (undertrained)
+   * 0.8 ..< 1.3 — оптимально (sweet spot)
+   * 1.3 ..< 1.5 — осторожно (caution)
+   * >= 1.5 — высокий риск (high risk)
+   Если хочешь другую трактовку < 0.8 (например, тоже
+   «осторожно», а не «недостаточно») — реши и зафиксируй.
+
+2. TrafficLightService (Features/TrafficLight/TrafficLightService.swift):
+   - fetchTrafficLight() async throws -> TrafficLightData
+     — GET по контракту. TrafficLightData: ratio: Double?
+     (nil — нет данных), level: TrafficLightLevel? (если
+     бэкенд возвращает готовый уровень). Если бэкенд
+     возвращает только число — level = nil, вычисляется
+     на клиенте.
+   - [] / null / 0 — трактовать как «нет данных» (не
+     ошибка), зафиксировать в changelog.
+
+3. TrafficLightLevel (Features/TrafficLight/TrafficLightLevel.swift):
+   - enum TrafficLightLevel { case undertrained, optimal,
+     caution, highRisk, noData } (или green/yellow/red/
+     noData — по факту того, что нужно для UI).
+   - Статические функции:
+     * static func from(ratio: Double) -> TrafficLightLevel
+       — чистая логика, unit-тестируемая. Пороги из
+       AppConfig (если ручка возвращает число).
+     * var color: Color — системные цвета (.blue или
+       .gray для undertrained, .green, .yellow, .red).
+     * var title: String — русский заголовок («Высокий
+       риск», «Осторожно», «Оптимально», «Недостаточно
+       нагрузки»).
+     * var explanation: String — краткое объяснение.
+     * var recommendation: String — рекомендация.
+
+4. TrafficLightVM (@Observable @MainActor):
+   - state: ViewState<TrafficLightData>
+   - load() async — загрузка при открытии экрана.
+   - refresh() async — тихий, для pull-to-refresh.
+   - computed level: TrafficLightLevel — из data (если
+     level от бэкенда — использовать, иначе from(ratio)).
+   - computed ratioText: String — формат числа (например,
+     «1.42», запятая через AppLocale, 2 знака).
+   - Для баннера: отдельный метод или тот же VM — реши.
+     Я за один VM, баннер читает те же данные. Но баннер
+     в ActiveTrainingView, а VM TrafficLight — в
+     Features/TrafficLight/. Значит, ActiveTrainingVM
+     должен либо сам запрашивать traffic light, либо
+     ActiveTrainingView создаёт TrafficLightVM и передаёт
+     в баннер. Реши и зафиксируй в changelog. Я за:
+     ActiveTrainingVM получает TrafficLightService через
+     @Environment(\.apiClient) и загружает данные
+     параллельно с инициализацией, баннер читает из
+     ActiveTrainingVM. Или проще: TrafficLightBanner сам
+     создаёт TrafficLightVM внутри. Реши, но без
+     дублирования логики.
+
+5. TrafficLightView (переписать из Task 4):
+   - Заголовок «Светофор нагрузки» (навбар).
+   - Большой цветной индикатор: круг/карточка цвета
+     уровня, внутри — крупное число ACWR (например,
+     «1.42») и уровень словом («Осторожно»).
+   - Ниже — объяснение (что значит ACWR, почему такой
+     уровень).
+   - Ниже — рекомендация (что делать: «снизьте нагрузку
+     на 20%», «продолжайте в том же духе», «добавьте
+     объём»).
+   - Для .noData — EmptyStateView «Недостаточно данных
+     для расчёта. Нужно минимум N тренировок» (N — из
+     контракта/литературы, если известно; иначе просто
+     «Недостаточно данных»).
+   - 4 состояния: loading (SkeletonListView), loaded,
+     empty/noData, error (ErrorView с retry).
+   - Pull-to-refresh.
+   - Тёмная тема — приоритет, контраст текста на цветном
+     фоне.
+   - Dynamic Type до .accessibility3.
+
+6. TrafficLightBanner (Features/TrafficLight/TrafficLightBanner.swift):
+   - Компактный горизонтальный баннер: цветной фон
+     (полупрозрачный, как в HeatmapCard), иконка уровня,
+     короткий текст («Осторожно: ACWR 1.42», «Оптимально»).
+   - Высота ~44–56 pt, не занимает много места.
+   - Встраивается в ActiveTrainingView в начало списка
+     упражнений (перед первым упражнением), с отступами
+     Theme.
+   - Показывать ТОЛЬКО:
+     * режим create (новая тренировка сегодня);
+     * данные загружены, level != .noData.
+   - Скрывать: edit mode, .noData, ошибка загрузки
+     (баннер не должен блокировать тренировку — если
+     traffic light не загрузился, тренировка работает
+     как обычно).
+   - Тап по баннеру → NavigationLink на TrafficLightView
+     (полный экран с деталями). Или без тапа (только
+     информация) — реши; я за тап, чтобы можно было
+     посмотреть рекомендацию.
+
+7. ActiveTrainingView — встроить баннер:
+   - В начало ScrollView/List (перед упражнениями),
+     после сводки (тоннаж/подходы/время), если она есть.
+   - Только в режиме create, только если данные
+     загружены и level != .noData.
+   - Ничего больше в ActiveTrainingView не менять.
+
+8. Тесты (SlogTests/TrafficLightTests.swift):
+   - TrafficLightLevel.from(ratio:): граничные значения
+     0, 0.7, 0.79, 0.8, 0.81, 1.29, 1.3, 1.49, 1.5, 2.0
+     — правильный уровень (если ручка возвращает число).
+   - TrafficLightService: fetchTrafficLight через
+     подменённую сеть (путь, ответ, null/0 → noData,
+     ошибки → AppError).
+   - TrafficLightVM: load → loaded, noData, error →
+     retry; refresh не сбрасывает данные.
+   - Парсинг фикстуры TrafficLightData из контракта.
+   - Баннер: показывается в create mode при loaded и
+     level != .noData, скрывается в edit mode, при
+     ошибке, при noData (если тестируется на уровне VM —
+     флаг showBanner; если чисто View — changelog, только
+     сборка).
+   - Если ручка возвращает готовый уровень — тест на
+     маппинг уровней из ответа.
 
 Чего НЕ делать:
-- Не трогать другие Features (кроме ActiveTrainingView для баннера).
+- Не реализовывать ничего из Task 15 (Draft Protection).
+- Не трогать Features/Analytics/ (AnalyticsHomeView
+  уже связан с TrafficLightView, менять не нужно).
+- Не трогать Features/Templates/, Features/Exercises/,
+  Features/Calendar/, Features/Auth/, Features/Profile/,
+  Features/Shell/.
+- Не трогать Core/Models/, Core/Networking/, Core/Storage/,
+  Core/Services/, Core/UI/.
+- Не считать ACWR локально — только с сервера.
+- Не показывать баннер в edit mode (прошлая тренировка).
+- Не блокировать тренировку, если traffic light не
+  загрузился (ошибка → баннер скрыт, всё работает).
+- Не хардкодить пороги — только через AppConfig (если
+  ручка возвращает число).
+- Не добавлять Haptics (только просмотр).
 
-Проверка: xcodebuild build + test exit 0.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: эндпоинт (путь, параметры,
+ответ — или стоп по §5.7), что возвращает (число или
+готовый уровень), пороги ACWR (если на клиенте — какие,
+почему такие), где живёт TrafficLightVM и как баннер
+получает данные (без дублирования), когда баннер
+показывается/скрывается, как реализован экран (цвет,
+объяснение, рекомендация), что проверить в симуляторе,
+нужна ли ручка.
 ```
 
 **Критерий приёмки:** баннер в начале тренировки, отдельный экран в
