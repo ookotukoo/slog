@@ -66,17 +66,39 @@ struct ActiveTrainingView: View {
 
     // MARK: - Content
 
-    @ViewBuilder
     private var content: some View {
+        TrafficLightBannerHost(
+            isLiveTraining: TrafficLightVM.isLiveTraining(mode: vm.mode, startTime: vm.startTime)
+        ) { banner in
+            exercisesContent(banner: banner)
+        }
+    }
+
+    @ViewBuilder
+    private func exercisesContent(banner: TrafficLightBanner?) -> some View {
         if vm.exercises.isEmpty {
-            EmptyStateView(
-                systemImage: "dumbbell",
-                title: "Добавьте упражнение",
-                subtitle: "Выберите упражнение и записывайте подходы",
-                action: .init(title: "Добавить упражнение") { isPickerPresented = true }
-            )
+            VStack(spacing: 0) {
+                if let banner {
+                    banner
+                        .padding(.horizontal, Theme.Spacing.m)
+                        .padding(.top, Theme.Spacing.s)
+                }
+                EmptyStateView(
+                    systemImage: "dumbbell",
+                    title: "Добавьте упражнение",
+                    subtitle: "Выберите упражнение и записывайте подходы",
+                    action: .init(title: "Добавить упражнение") { isPickerPresented = true }
+                )
+            }
         } else {
             List {
+                if let banner {
+                    Section {
+                        banner
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
+                }
                 SessionExerciseSections(
                     vm: vm,
                     focus: $focusedField,

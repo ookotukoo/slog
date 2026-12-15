@@ -33,6 +33,17 @@ nonisolated struct AppConfig: Sendable, Equatable {
     static let heatmapMediumThreshold = 10
     static let heatmapHighThreshold = 20
 
+    // MARK: - TrafficLight
+
+    /// Пороги ACWR: бэкенд отдаёт только число (контракт п. 26), зоны — стандартные из литературы
+    /// (Gabbett, 2016). Нижняя граница зоны включается, верхняя нет.
+    /// Ниже — нагрузка упала относительно привычной (недогруз).
+    static let acwrUndertrainedThreshold = 0.8
+    /// `[0.8, 1.3)` — «sweet spot», минимальный риск травмы.
+    static let acwrOptimalUpperThreshold = 1.3
+    /// `[1.3, 1.5)` — осторожно; от 1.5 — высокий риск.
+    static let acwrCautionUpperThreshold = 1.5
+
     let baseURL: URL
 
     static let current = AppConfig(infoDictionary: Bundle.main.infoDictionary ?? [:])
