@@ -639,6 +639,69 @@
 - Отложенные правки по Task 14 — пользователь опишет
   отдельно, попадают в Task Final.
 
+## 2026-12-16 — Task 15 (Draft Protection)
+
+- DraftStorage — actor в Core/Storage/DraftStorage.swift, файл
+  Documents/draft_training.json (один файл, userId внутри, имя
+  без userId). Атомарная запись, file protection
+  completeFileProtectionUntilFirstUserAuthentication. Битый
+  JSON / неизвестная version → nil + лог, не краш. Протокол
+  DraftStoring для тестов, общий DraftStorage.shared.
+- Кодирование черновика — отдельный JSONEncoder (не
+  JSONCoding), даты как secondsSince1970 (JSONCoding пишет
+  YYYY-MM-DD и теряет время старта). JSONCoding.swift не тронут.
+- TrainingDraft v1: userId, trainingDate, startTime,
+  exercises: [DraftExercise(id, name, sets)], comment, sRPE?.
+  DraftSet: weight?, repetitions?, rest?, isCompleted.
+  Незамеренный отдых (таймер бежит/не запускался) → rest = nil.
+- isRestorable: от startTime, < 24 часов. Ровно 24 ч — нет.
+  startTime в будущем — нет.
+- Debounce 500 мс: didSet на exercises, draftSRPE,
+  draftComment; отмена/пересоздание Task; UI не ждёт; новая
+  запись дожидается предыдущей. Черновик только при
+  mode == create && startTime != nil && userId != nil.
+- draftAutosave (userId) передаётся через TrainingCreateFlow
+  для ВСЕХ точек входа: таб «Тренировка», DayDetail, Calendar,
+  из шаблона. Ошибка первого захода («сессию негде хранить»)
+  исправлена: TrainingCreateFlow.choose/pickTemplate получили
+  draftAutosave, TrainingCreateChoiceSheet читает userId из
+  EnvironmentValues.draftOwnerId (MainTabView кладёт
+  session.currentUser?.id). Features/Calendar/ не тронут —
+  общий .trainingCreateChoice читает environment сам.
+- Удаление черновика: после успешного save(), корзина
+  (discardSession), «Отмена» на экране тренировки из
+  календаря (TrainingCreateFlow.discard()), signOut(). После
+  удаления запись блокируется — отложенный debounce не вернёт
+  черновик. deleteDraft() сверяет startTime своей сессии,
+  чтобы «Отмена»/корзина одной сессии не стёрли черновик
+  другой.
+- Один файл на все сессии: при двух тренировках на сегодня
+  одновременно на диске остаётся черновик той, которую правили
+  последней. Сценарий редкий, отдельные файлы на сессию не
+  заводили — осознанное ограничение.
+- restTimerState не сохраняется: замеренный отдых → stopped
+  (rest), прерванный → idle. startRestTimer проверяет
+  restTimerState == .idle (прерванный отдых можно замерить
+  заново).
+- Alert — вариант А: на корне MainTabView (authenticated-
+  ветка), .task один раз за вход → takeRestorableDraft(userId:).
+  «Продолжить» → @State draftToRestore + таб «Тренировка»,
+  TrainingHomeView получает @Binding restoreRequest, vm.restore,
+  onChange(initial: true). «Удалить черновик» → delete() +
+  HapticEngine.warning(). Чужой/устаревший черновик молча
+  удаляется. SlogApp.swift не тронут.
+- Восстановление черновика из Calendar/DayDetail — тот же путь:
+  alert → «Продолжить» → таб «Тренировка» →
+  TrainingHomeVM.restore(from:). Обратно в DayDetail сессия не
+  возвращается (приемлемо).
+- Привязка к пользователю: чужой userId при старте удаляется;
+  signOut() удаляет черновик; провал refresh — черновик не
+  удаляется (при следующем входе проверка userId отсечёт
+  чужой). AuthSession init получил draftStorage с дефолтом.
+- Тесты: DraftStorageTests (38), включая DraftCreateFlowTests
+  (создание из flow сохраняет черновик; прошлая дата — нет;
+  «Отмена» удаляет свой черновик, не трогает чужой).
+
 ## 2026-12-09 — Разное
 
 - В `backend/main.py` — косметические правки (не логика), закоммичены.
@@ -650,15 +713,15 @@
 
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено:** Task 0–14, 11.1, 12.0, 12.1.
-- **Следующая задача:** Task 15 (Draft Protection).
+- **Выполнено и запушено:** Task 0–15, 11.1, 12.0, 12.1.
+- **Следующая задача:** Task Final (полировка + миграция строк).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.
-  - AppError.forbidden для 403 (Core/Networking) — до
-    Task 12/13.
+  - AppError.forbidden для 403 (Core/Networking).
   - InlineFieldError → Core/UI при втором потребителе.
-  - Один активный таймер отдыха — после Task 12.
-  - Поиск в ExercisesView (создание упражнения) —
-    не критично, отложено.
+  - Один активный таймер отдыха — рассмотреть.
+  - Поиск в ExercisesView (создание упражнения) — отложено.
+  - Отложенные правки по Task 14 (пользователь опишет) — Task Final.
+  - Один файл черновика на все сессии (редкий сценарий двух тренировок одновременно) — осознанное ограничение.
   - Интерактивная карта тела — Post-MVP.
