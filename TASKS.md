@@ -3691,41 +3691,209 @@ Changelog по §8 AGENTS.md: эндпоинт (путь, параметры,
 **Промпт:**
 
 ```
-Прочитай AGENTS.md и frontend/DECISIONS.md. Не читай backend.
+Прочитай AGENTS.md, frontend/DECISIONS.md. Не читай backend.
+Task 14 закрыт — начинаем Task 15.
 
-Добавь защиту от потери активной тренировки:
+Задача: защита активной тренировки от потери при закрытии
+приложения. Черновик активной сессии сохраняется на диск
+с debounce, при старте приложения — предложение продолжить.
 
-1. Core/Storage/DraftStorage.swift:
-   - actor, сохранение/чтение/удаление JSON-черновика активной тренировки
-   - Documents directory
-   - struct с полями: startTime, exercises, comment
-   - кодирование через JSONCoding
+Разрешено создавать/менять:
+- frontend/Slog/Slog/Core/Storage/DraftStorage.swift (новый)
+- frontend/Slog/Slog/Features/TrainingSession/ActiveTrainingVM.swift
+  (автосохранение черновика, восстановление)
+- frontend/Slog/Slog/Features/TrainingSession/TrainingHomeVM.swift
+  (метод restore(from:), проверка черновика)
+- frontend/Slog/Slog/Features/TrainingSession/TrainingHomeView.swift
+  (если alert показывается здесь — см. п.4)
+- frontend/Slog/Slog/App/SlogApp.swift (показ alert при
+  старте, если выбран этот вариант)
+- frontend/Slog/Slog/Features/Shell/MainTabView.swift (если
+  нужно переключить таб на «Тренировка» при восстановлении)
+- frontend/Slog/Slog/Features/Auth/AuthSession.swift
+  (ТОЛЬКО если нужно удалить черновик при signOut —
+  минимальная правка)
+- SlogTests/DraftStorageTests.swift (новый)
 
-2. ActiveTrainingVM:
-   - При каждом изменении (add/update/remove подход, add/remove упражнение,
-     изменение комментария) — автосохранение черновика с debounce 500мс
-   - При успешном сохранении тренировки на сервере — черновик удаляется
-   - При старте VM в режиме создания (не редактирования) — проверка
-     черновика, восстановление state
+Если для архитектуры нужен файл вне списка — стоп и
+changelog. Не трогать Core/Models/, Core/Networking/,
+Core/Services/, Core/UI/, другие фичи.
 
-3. SlogApp:
-   - При старте приложения, если черновик существует и не старше 24 часов —
-     показать .alert "Продолжить тренировку?" с кнопками "Продолжить" /
-     "Удалить черновик"
-   - "Продолжить" → восстановление и переход в ActiveTrainingView
-   - "Удалить" → удаление черновика
+Контекст:
+- ActiveTrainingVM (Task 9/10): mode create / edit.
+  В create — startTime != nil (сегодня), таймер идёт,
+  состояние сессии живёт в TrainingHomeVM (таб
+  «Тренировка»), переживает переключение табов.
+  В edit — startTime == nil, это редактирование
+  существующей тренировки.
+- TrainingHomeVM (Task 9/10): держит активную сессию,
+  screen = start / activeSession / saved(Training),
+  navigationDestination(isPresented:) для ActiveTrainingView.
+- DraftStorage — actor, Documents directory, JSONCoding
+  (Core/Models/JSONCoding.swift, en_US_POSIX — не трогать).
+- Черновик нужен ТОЛЬКО для mode == create (новая
+  тренировка). Для edit — не сохраняем (редактирование
+  существующей, там свои механизмы, при краше можно
+  перезагрузить).
+- APIClient — @Environment(\.apiClient).
+- AppLocale.current = ru_RU, AppCalendar.current.
 
-4. Тесты:
-   - сохранение / чтение / удаление черновика
-   - восстановление состояния VM из черновика
-   - черновик старше 24 часов не восстанавливается
-   - успешное сохранение тренировки удаляет черновик
+1. DraftStorage (Core/Storage/DraftStorage.swift):
+   - actor. Документы: Documents directory, файл
+     draft_training.json (или с userId — см. п.5).
+   - struct TrainingDraft: Codable, Sendable, Equatable:
+     * version: Int (= 1, для будущей миграции)
+     * userId: Int (владелец черновика — см. п.5)
+     * trainingDate: Date (дата тренировки)
+     * startTime: Date (когда начали — для time)
+     * exercises: [DraftExercise] (id, name, sets:
+       [DraftSet])
+     * comment: String
+     * sRPE: Int? (не выбран = nil)
+     DraftSet: weight: Double?, repetitions: Int?,
+     rest: Int?, isCompleted: Bool.
+     (restTimerState НЕ сохраняем: при восстановлении
+     таймер idle, зафиксированный rest — в rest.)
+   - save(_ draft: TrainingDraft) async throws
+   - load() async throws -> TrainingDraft? (nil если файла
+     нет; corrupted JSON → nil + лог, не краш)
+   - delete() async throws
+   - Проверка возраста: static func isRestorable(_ draft:
+     TrainingDraft, now: Date = Date()) -> Bool —
+     startTime в пределах 24 часов от now. Возраст по
+     startTime (когда начали тренировку), не по времени
+     последнего сохранения черновика.
+
+2. ActiveTrainingVM — автосохранение (только mode == create):
+   - При каждом изменении состояния сессии (addExercise,
+     removeExercise, addSet, updateSet/updateWeight/
+     updateRepetitions/updateRest, removeSet,
+     startRestTimer, stopRestTimer, updateComment,
+     updateSRPE, isCompleted toggle) — планируется
+     сохранение черновика с debounce 500 мс.
+   - Debounce: задача Task с задержкой 500 мс,
+     отменяется и пересоздаётся при новом изменении.
+     Не блокирует UI. Сохранение в фоне (Task { await
+     storage.save(draft) }).
+   - При успешном save() на сервере — черновик удаляется
+     (DraftStorage.delete()).
+   - При удалении тренировки (корзина в ActiveTrainingView,
+     Task 9) — черновик удаляется.
+   - При «Свернуть» — черновик уже сохранён (debounce),
+     ничего дополнительно не делать.
+   - Метод restore(from draft: TrainingDraft) — загрузить
+     упражнения, подходы (weight/reps/rest/isCompleted),
+     comment, sRPE, startTime, trainingDate. Восстановить
+     сессию. Таймер отдыха — idle (не бежит).
+   - mode == edit: автосохранение НЕ делать, черновик
+     не трогать.
+
+3. TrainingHomeVM — восстановление:
+   - Метод restore(from draft: TrainingDraft): создаёт
+     ActiveTrainingVM в режиме create, вызывает
+     ActiveTrainingVM.restore(from: draft), переводит
+     screen в .activeSession (чтобы TrainingHomeView
+     открыл ActiveTrainingView через
+     navigationDestination(isPresented:)).
+   - Метод discardDraft(): удаляет черновик, сессия пуста.
+   - Если ActiveTrainingVM создаётся лениво при переходе —
+     решить, как встроить restore. Зафиксируй в changelog.
+
+4. Показ alert при старте приложения — где и как:
+   - Требование TASKS.md: SlogApp, при старте, если
+     черновик есть и не старше 24 часов — .alert
+     «Продолжить тренировку?» с кнопками «Продолжить» /
+     «Удалить черновик».
+   - Вариант А (рекомендую): SlogApp на authenticated-
+     ветке в .task читает DraftStorage. Если черновик
+     есть и isRestorable → показывает .alert на корневом
+     View. «Продолжить» → переключить таб на «Тренировка»
+     и передать черновик в TrainingHomeVM.restore(from:).
+     «Удалить черновик» → DraftStorage.delete().
+     Как передать черновик в TrainingHomeVM: через
+     @State в SlogApp + binding в MainTabView (MainTabView
+     переключает selection на .training и при переходе
+     вызывает restore), или через environment. Реши и
+     зафиксируй.
+   - Вариант Б: alert в TrainingHomeView (при первом
+     появлении таба «Тренировка»). Проще, но
+     пользователь может не увидеть alert, если не зайдёт
+     на таб «Тренировка». Менее надёжно.
+   - Я за вариант А (alert сразу при старте). Если
+     реализация А требует слишком много правок в
+     SlogApp/MainTabView — стоп и changelog.
+   - Alert показывается ОДИН раз при старте. После
+     «Продолжить»/«Удалить» — не повторяется (до
+     следующего запуска).
+   - Если черновик старше 24 часов — alert не
+     показывается, черновик удаляется (молча, при
+     старте).
+
+5. Привязка к пользователю:
+   - Черновик хранит userId. При загрузке в SlogApp
+     (после authenticated) — проверить, что userId
+     черновика совпадает с текущим. Если нет — удалить
+     черновик (чужой).
+   - При signOut — удалить черновик (минимальная правка
+     AuthSession.signOut, если нужно; иначе — проверка
+     userId при следующем входе).
+   - Если правка AuthSession нужна — стоп и changelog
+     (или минимальная правка, как в Task 10).
+
+6. Тесты (SlogTests/DraftStorageTests.swift):
+   - DraftStorage: save / load / delete; corrupted file
+     → nil (не краш); отсутствие файла → nil;
+     кодирование/декодирование JSON (все поля
+     TrainingDraft, включая вложенные DraftExercise /
+     DraftSet).
+   - isRestorable: startTime 23 ч назад → true; 24 ч 1
+     мин назад → false; ровно 24 ч → граница (решить и
+     зафиксировать).
+   - Автосохранение с debounce: замокать время/задачу,
+     проверить, что при серии изменений сохраняется
+     последнее состояние (не каждое); сохранение не
+     блокирует.
+   - ActiveTrainingVM.restore(from:): упражнения, подходы
+     (weight/reps/rest/isCompleted), comment, sRPE,
+     startTime, trainingDate восстановлены; rest-таймер
+     idle.
+   - save() успех → черновик удалён.
+   - Удаление тренировки → черновик удалён.
+   - mode == edit: черновик не сохраняется.
+   - Alert (если тестируется на уровне VM/логики):
+     черновик < 24h → показывается; нет / стар →
+     не показывается; чужой userId → удаляется.
 
 Чего НЕ делать:
-- Не реализовывать offline-режим, синхронизацию, SwiftData.
-- Не трогать другие Features.
+- Не реализовывать offline-режим, синхронизацию,
+  SwiftData.
+- Не трогать Features/Analytics/, Features/Heatmap/,
+  Features/TrafficLight/, Features/Templates/,
+  Features/Exercises/, Features/Calendar/,
+  Features/Profile/.
+- Не трогать Core/Models/, Core/Networking/,
+  Core/Services/, Core/UI/.
+- Не сохранять черновик для mode == edit.
+- Не сохранять restTimerState (running) — при
+  восстановлении idle.
+- Не показывать alert, если черновик старше 24 часов
+  или чужой.
+- Не блокировать UI при автосохранении (фон).
 
-Проверка: xcodebuild build + test exit 0.
+Проверка из frontend/Slog/:
+xcodebuild -project Slog.xcodeproj -scheme Slog
+-destination 'platform=iOS Simulator,name=iPhone 17' -quiet build
+exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: где лежит черновик (Documents
+directory, имя файла, userId), формат TrainingDraft,
+debounce (500 мс, как реализован), где показывается
+alert (SlogApp или TrainingHomeView), как черновик
+передаётся в TrainingHomeVM.restore, привязка к
+пользователю (userId, signOut), что с restTimerState,
+какие тесты, что проверить в симуляторе (записать
+подходы → убить приложение → запустить → alert →
+продолжить → данные на месте), нужна ли ручка (нет).
 ```
 
 **Критерий приёмки:** записал 2 подхода → убил приложение → запустил →
@@ -3757,7 +3925,7 @@ Changelog по §8 AGENTS.md: эндпоинт (путь, параметры,
 10. UI-тесты: убрать SlogUITests из схемы, если ещё там (если решено
     не использовать)
 
-Проверка: xcodebuild build + test exit 0. Никаких новых warnings.
+Проверка: xcodebuild build + test exit 0. Никаких новых warnings.                       
 ```
 
 ---
