@@ -173,7 +173,7 @@ Slog/
 - Не копировать чипы в фичи — использовать общий
   компонент.
 
-### 5.6.5. ACWR (Traffic Light)
+### 5.6.6. ACWR (Traffic Light)
 
 - ACWR (acute:chronic workload ratio) считается на бэкенде
   (GET /analytics/acwr/, голое число). Клиент НЕ считает.
@@ -184,6 +184,29 @@ Slog/
 - «Нет данных» (404, null, 0) — не ошибка, empty state.
 - Баннер в ActiveTrainingView — только для новой тренировки
   на сегодня, скрыт при ошибке/noData.
+
+### 5.6.7. Черновик активной тренировки (Draft Protection)
+
+- Черновик — только для mode == create (новая тренировка на
+  сегодня, startTime != nil, userId известен). Для edit и для
+  прошлой даты не пишется.
+- Один файл Documents/draft_training.json на все сессии (userId
+  внутри). При двух тренировках одновременно остаётся черновик
+  последней; удаление сверяет startTime своей сессии.
+- Debounce 500 мс, запись в фоне (actor), UI не ждёт.
+- restTimerState не сохраняется: замеренный отдых → stopped
+  (rest), прерванный → idle (можно замерить заново).
+- Восстанавливается только черновик < 24 часов (от startTime),
+  свой (userId). Чужой/устаревший — молча удаляется.
+- Alert «Продолжить тренировку?» — на корне MainTabView при
+  старте (authenticated). «Продолжить» → таб «Тренировка» →
+  восстановление сессии.
+- Черновик удаляется: после save(), корзина, «Отмена» на
+  экране тренировки, signOut().
+- userId передаётся через EnvironmentValues.draftOwnerId
+  (MainTabView кладёт session.currentUser?.id), TrainingCreateFlow
+  прокидывает draftAutosave для всех точек входа (таб, DayDetail,
+  Calendar, шаблон).
 
 ## 5.7. Протокол «нужна ручка, которой нет»
 
