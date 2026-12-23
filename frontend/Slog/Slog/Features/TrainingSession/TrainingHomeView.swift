@@ -3,11 +3,25 @@ import SwiftUI
 struct TrainingHomeView: View {
     @Environment(\.apiClient) private var apiClient
     // @State на корне таба: TabView держит вкладку живой, поэтому сессия переживает переключение табов.
-    @State private var vm = TrainingHomeVM()
+    @State private var vm: TrainingHomeVM
+    /// Черновик, который пользователь решил продолжить (алерт при запуске — в MainTabView).
+    @Binding var restoreRequest: TrainingDraft?
+
+    /// - Parameter userId: владелец черновика; `nil` — черновик не ведётся.
+    init(userId: Int? = nil, restoreRequest: Binding<TrainingDraft?> = .constant(nil)) {
+        _vm = State(initialValue: TrainingHomeVM(userId: userId))
+        _restoreRequest = restoreRequest
+    }
 
     var body: some View {
         TrainingHomeContentView(vm: vm, apiClient: apiClient)
             .onAppear { vm.becomeCurrent() }
+            // initial: таб мог ещё ни разу не показываться — тогда запрос уже лежит к появлению.
+            .onChange(of: restoreRequest, initial: true) { _, draft in
+                guard let draft, let apiClient else { return }
+                vm.restore(from: draft, service: LiveTrainingService(client: apiClient))
+                restoreRequest = nil
+            }
     }
 }
 

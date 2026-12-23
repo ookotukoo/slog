@@ -6,12 +6,17 @@ struct TrainingCreateChoiceSheet: ViewModifier {
     @Bindable var flow: TrainingCreateFlow
     let apiClient: APIClient
     let onSaved: (Training) -> Void
+    @Environment(\.draftOwnerId) private var draftOwnerId
+
+    private var draftAutosave: ActiveTrainingVM.DraftAutosave? {
+        draftOwnerId.map { ActiveTrainingVM.DraftAutosave(userId: $0, storage: DraftStorage.shared) }
+    }
 
     func body(content: Content) -> some View {
         content
             .alert("Новая тренировка", isPresented: $flow.isChoicePresented, presenting: flow.trainingDate) { _ in
                 Button("Свободная тренировка") {
-                    flow.choose(.free, service: LiveTrainingService(client: apiClient))
+                    flow.choose(.free, service: LiveTrainingService(client: apiClient), draftAutosave: draftAutosave)
                 }
                 // Без шаблонов не блокируем: пикер покажет «Нет шаблонов».
                 Button("Из шаблона") {
@@ -25,7 +30,12 @@ struct TrainingCreateChoiceSheet: ViewModifier {
             }
             .sheet(isPresented: $flow.isTemplatePickerPresented, onDismiss: flow.templatePickerDidDismiss) {
                 TemplatePickerView(apiClient: apiClient) { template, exerciseName in
-                    flow.pickTemplate(template, exerciseName: exerciseName, service: LiveTrainingService(client: apiClient))
+                    flow.pickTemplate(
+                        template,
+                        exerciseName: exerciseName,
+                        service: LiveTrainingService(client: apiClient),
+                        draftAutosave: draftAutosave
+                    )
                 }
             }
             .navigationDestination(isPresented: $flow.isSessionPresented) {
@@ -37,11 +47,17 @@ struct TrainingCreateChoiceSheet: ViewModifier {
                             flow.finish()
                             onSaved(training)
                         },
-                        onDiscard: { flow.finish() }
+                        onDiscard: { flow.discard() }
                     )
                 }
             }
     }
+}
+
+/// Владелец черновика для тренировок, созданных вне таба «Тренировка»: календарные экраны
+/// про пользователя не знают, его задаёт MainTabView. `nil` — черновик не ведётся.
+extension EnvironmentValues {
+    @Entry var draftOwnerId: Int?
 }
 
 extension View {

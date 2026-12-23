@@ -41,12 +41,19 @@ final class TrainingCreateFlow {
 
     // MARK: - Алерт выбора
 
-    func choose(_ choice: Choice, service: any TrainingService) {
+    /// - Parameter draftAutosave: черновик ведётся, только если тренировка на сегодня (решает ActiveTrainingVM).
+    func choose(_ choice: Choice, service: any TrainingService, draftAutosave: ActiveTrainingVM.DraftAutosave? = nil) {
         guard let trainingDate else { return }
         isChoicePresented = false
         switch choice {
         case .free:
-            session = ActiveTrainingVM(trainingDate: trainingDate, service: service, feedback: feedback, now: now)
+            session = ActiveTrainingVM(
+                trainingDate: trainingDate,
+                service: service,
+                feedback: feedback,
+                now: now,
+                draftAutosave: draftAutosave
+            )
         case .template:
             isTemplatePickerPresented = true
         }
@@ -59,7 +66,12 @@ final class TrainingCreateFlow {
 
     // MARK: - Пикер шаблона
 
-    func pickTemplate(_ template: TrainingTemplate, exerciseName: (Int) -> String, service: any TrainingService) {
+    func pickTemplate(
+        _ template: TrainingTemplate,
+        exerciseName: (Int) -> String,
+        service: any TrainingService,
+        draftAutosave: ActiveTrainingVM.DraftAutosave? = nil
+    ) {
         guard let trainingDate else { return }
         pendingSession = ActiveTrainingVM(
             trainingDate: trainingDate,
@@ -67,7 +79,8 @@ final class TrainingCreateFlow {
             exerciseName: exerciseName,
             service: service,
             feedback: feedback,
-            now: now
+            now: now,
+            draftAutosave: draftAutosave
         )
         isTemplatePickerPresented = false
     }
@@ -78,8 +91,14 @@ final class TrainingCreateFlow {
         self.pendingSession = nil
     }
 
-    /// Сохранено или отменено — экран тренировки закрывается.
+    /// Сохранено — экран тренировки закрывается (черновик удалила сама сессия).
     func finish() {
+        session = nil
+    }
+
+    /// «Отмена»: отказ от тренировки — вместе с черновиком.
+    func discard() {
+        session?.deleteDraft()
         session = nil
     }
 }

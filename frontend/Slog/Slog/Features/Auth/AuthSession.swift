@@ -33,11 +33,18 @@ final class AuthSession {
 
     @ObservationIgnored private let service: any AuthService
     @ObservationIgnored private let tokenStorage: any TokenStoring
+    @ObservationIgnored private let draftStorage: any DraftStoring
 
     /// - Parameter apiClient: клиент, чей `AuthRefresher` должен разлогинить сессию при провале refresh.
-    init(service: any AuthService, tokenStorage: any TokenStoring, apiClient: APIClient? = nil) {
+    init(
+        service: any AuthService,
+        tokenStorage: any TokenStoring,
+        apiClient: APIClient? = nil,
+        draftStorage: any DraftStoring = DraftStorage.shared
+    ) {
         self.service = service
         self.tokenStorage = tokenStorage
+        self.draftStorage = draftStorage
         self.apiClient = apiClient
         restoration = Task { [weak self] in
             if let apiClient, let self {
@@ -123,6 +130,12 @@ final class AuthSession {
             try await tokenStorage.clear()
         } catch {
             Logger.auth.error("Token clear failed: \(error.localizedDescription, privacy: .public)")
+        }
+        // Только явный выход: при провале refresh черновик остаётся — его предложат после входа.
+        do {
+            try await draftStorage.delete()
+        } catch {
+            Logger.storage.error("Draft delete failed: \(error.localizedDescription, privacy: .public)")
         }
         resetToUnauthenticated()
     }

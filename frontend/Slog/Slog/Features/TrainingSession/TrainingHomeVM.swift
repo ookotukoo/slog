@@ -21,9 +21,19 @@ final class TrainingHomeVM {
     var isTemplatePickerPresented = false
 
     @ObservationIgnored private let now: () -> Date
+    /// `nil` — черновик не ведётся (неизвестен владелец).
+    @ObservationIgnored private let draftAutosave: ActiveTrainingVM.DraftAutosave?
 
-    init(now: @escaping () -> Date = Date.init) {
+    init(
+        userId: Int? = nil,
+        draftStorage: any DraftStoring = DraftStorage.shared,
+        draftDebounce: Duration = ActiveTrainingVM.draftDebounce,
+        now: @escaping () -> Date = Date.init
+    ) {
         self.now = now
+        draftAutosave = userId.map {
+            ActiveTrainingVM.DraftAutosave(userId: $0, storage: draftStorage, debounce: draftDebounce)
+        }
     }
 
     var screen: Screen {
@@ -35,7 +45,12 @@ final class TrainingHomeVM {
     /// Активную сессию не пересоздаём — иначе потеряются записанные подходы.
     func startFreeTraining(service: any TrainingService) {
         if activeSession == nil {
-            activeSession = ActiveTrainingVM(trainingDate: now(), service: service, now: now)
+            activeSession = ActiveTrainingVM(
+                trainingDate: now(),
+                service: service,
+                now: now,
+                draftAutosave: draftAutosave
+            )
         }
         isSessionPresented = true
     }
@@ -58,7 +73,8 @@ final class TrainingHomeVM {
                 template: template,
                 exerciseName: exerciseName,
                 service: service,
-                now: now
+                now: now,
+                draftAutosave: draftAutosave
             )
         }
         isTemplatePickerPresented = false
@@ -81,8 +97,26 @@ final class TrainingHomeVM {
         isSessionPresented = false
     }
 
-    /// Корзина в навбаре тренировки: сессия удаляется без сохранения.
+    /// Черновик после перезапуска: сессия собирается заново и сразу открывается.
+    /// Живую сессию не подменяем — в ней свежее данные, чем на диске.
+    func restore(from draft: TrainingDraft, service: any TrainingService) {
+        if activeSession == nil {
+            let session = ActiveTrainingVM(
+                trainingDate: draft.trainingDate,
+                service: service,
+                now: now,
+                draftAutosave: draftAutosave
+            )
+            session.restore(from: draft)
+            activeSession = session
+        }
+        lastSavedTraining = nil
+        isSessionPresented = true
+    }
+
+    /// Корзина в навбаре тренировки: сессия удаляется без сохранения, вместе с черновиком.
     func discardSession() {
+        activeSession?.deleteDraft()
         activeSession = nil
         isSessionPresented = false
     }

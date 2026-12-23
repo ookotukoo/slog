@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @Observable
 @MainActor
@@ -9,6 +10,15 @@ final class ActiveTrainingVM {
         case edit(trainingId: Int)
     }
 
+    /// Куда и для кого сохранять черновик новой тренировки.
+    struct DraftAutosave: Sendable {
+        let userId: Int
+        let storage: any DraftStoring
+        var debounce: Duration = ActiveTrainingVM.draftDebounce
+    }
+
+    nonisolated static let draftDebounce: Duration = .milliseconds(500)
+
     static let weightStep = 1.0
     static let repsStep = 1
     /// Предел колеса ММ:СС.
@@ -17,20 +27,28 @@ final class ActiveTrainingVM {
 
     let mode: Mode
     let title: String
-    let trainingDate: Date
+    // Меняются только при восстановлении черновика.
+    private(set) var trainingDate: Date
     /// `nil` — тренировка не идёт прямо сейчас (прошлая дата или редактирование):
     /// длительность — только пикером, отдых — полем ММ:СС вместо таймера.
-    let startTime: Date?
+    private(set) var startTime: Date?
 
-    private(set) var exercises: [SessionExercise]
+    // Любая правка подходов (включая таймер и галочку) идёт через этот массив.
+    private(set) var exercises: [SessionExercise] {
+        didSet { scheduleDraftSave() }
+    }
     /// Состояние сохранения; в `.loaded` — тренировка из ответа сервера.
     private(set) var state: ViewState<Training> = .idle
 
     // MARK: Шит сохранения
 
     /// `nil` — не выбран; без него бэкенд отвечает 500, поэтому «Сохранить» заблокирована.
-    var draftSRPE: Int?
-    var draftComment = ""
+    var draftSRPE: Int? {
+        didSet { scheduleDraftSave() }
+    }
+    var draftComment = "" {
+        didSet { scheduleDraftSave() }
+    }
     private(set) var durationParts = DurationParts(totalSeconds: 0)
     private(set) var isDurationEdited = false
     /// Фактическая длительность на момент «Завершить»; решает, показывать ли пикер.
@@ -43,6 +61,13 @@ final class ActiveTrainingVM {
     @ObservationIgnored private let original: Training?
     /// Форма в момент открытия — для «есть ли изменения».
     @ObservationIgnored private var initialSnapshot: TrainingInput?
+    /// `nil` — черновик не ведётся (редактирование, тренировка за день из календаря).
+    @ObservationIgnored private let draftAutosave: DraftAutosave?
+    /// Черновик удалён (сохранена или удалена тренировка) — больше не пишем, иначе он воскреснет.
+    @ObservationIgnored private var isDraftClosed = false
+    /// Последняя запланированная запись/удаление черновика; каждая ждёт предыдущую,
+    /// чтобы старое состояние не легло на диск после нового. Тесты ждут её через `value`.
+    @ObservationIgnored private(set) var pendingDraftWrite: Task<Void, Never>?
 
     /// Новая тренировка. `template` — подходы шаблона (вес и повторения, без отдыха).
     /// Таймеры идут, только если дата — сегодня, откуда бы ни создавали тренировку:
@@ -53,7 +78,8 @@ final class ActiveTrainingVM {
         exerciseName: (Int) -> String = ActiveTrainingVM.defaultExerciseName,
         service: any TrainingService,
         feedback: TrainingFeedback = .live,
-        now: @escaping () -> Date = Date.init
+        now: @escaping () -> Date = Date.init,
+        draftAutosave: DraftAutosave? = nil
     ) {
         let current = now()
         // Аналог isDateInToday, но «сегодня» берётся из инжектируемых часов.
@@ -75,8 +101,11 @@ final class ActiveTrainingVM {
             original: nil,
             service: service,
             feedback: feedback,
-            now: now
+            now: now,
+            draftAutosave: draftAutosave
         )
+        // Тренировка уже идёт (секундомер, подходы шаблона) — бережём её до первой правки.
+        scheduleDraftSave()
     }
 
     /// Редактирование сохранённой тренировки: таймеров нет, всё предзаполнено из `training`.
@@ -97,7 +126,8 @@ final class ActiveTrainingVM {
             original: training,
             service: service,
             feedback: feedback,
-            now: now
+            now: now,
+            draftAutosave: nil
         )
         draftSRPE = training.sRPE
         draftComment = training.comment
@@ -114,9 +144,11 @@ final class ActiveTrainingVM {
         original: Training?,
         service: any TrainingService,
         feedback: TrainingFeedback,
-        now: @escaping () -> Date
+        now: @escaping () -> Date,
+        draftAutosave: DraftAutosave?
     ) {
         self.mode = mode
+        self.draftAutosave = mode == .create ? draftAutosave : nil
         self.title = title
         self.trainingDate = trainingDate
         self.startTime = startTime
@@ -271,7 +303,9 @@ final class ActiveTrainingVM {
     func startRestTimer(exerciseId: Int, setId: UUID) {
         guard usesRestTimer, let (exerciseIndex, setIndex) = indices(exerciseId, setId) else { return }
         let set = exercises[exerciseIndex].sets[setIndex]
-        guard !set.isCompleted, set.isCounted else { return }
+        // По состоянию таймера, а не по isCompleted: после восстановления черновика подход
+        // с прерванным отдыхом выполнен, но таймер idle — его можно запустить заново.
+        guard set.restTimerState == .idle, set.isCounted else { return }
         exercises[exerciseIndex].sets[setIndex].isCompleted = true
         exercises[exerciseIndex].sets[setIndex].restTimerState = .running(startedAt: now())
         feedback.setCompleted()
@@ -371,6 +405,7 @@ final class ActiveTrainingVM {
                 training = try await service.create(input, date: trainingDate)
             }
             state = .loaded(training)
+            deleteDraft()
             feedback.saveSucceeded()
         } catch {
             state = .error(error as? AppError ?? .unknown)
@@ -417,6 +452,92 @@ final class ActiveTrainingVM {
             trainingDetails: input.trainingDetails,
             comment: input.comment
         )
+    }
+
+    // MARK: - Черновик
+
+    /// Восстановление после перезапуска. Таймеры отдыха не идут: замеренный отдых показывается
+    /// остановленным таймером, прерванный (шёл в момент закрытия) — idle.
+    func restore(from draft: TrainingDraft) {
+        guard mode == .create else { return }
+        trainingDate = draft.trainingDate
+        startTime = draft.startTime
+        draftSRPE = draft.sRPE
+        draftComment = draft.comment
+        state = .idle
+        actualTimeAtFinish = nil
+        isDurationEdited = false
+        exercises = draft.exercises.map { exercise in
+            SessionExercise(id: exercise.id, name: exercise.name, sets: exercise.sets.map { set in
+                let rest = set.rest ?? 0
+                return SessionSet(
+                    weight: set.weight ?? 0,
+                    reps: set.repetitions ?? 0,
+                    rest: rest,
+                    restTimerState: set.isCompleted && rest > 0 ? .stopped(seconds: rest) : .idle,
+                    isCompleted: set.isCompleted
+                )
+            })
+        }
+    }
+
+    /// Черновик для диска; `nil` — тренировка не идёт прямо сейчас, восстанавливать нечего.
+    func makeDraft(userId: Int) -> TrainingDraft? {
+        guard let startTime else { return nil }
+        return TrainingDraft(
+            userId: userId,
+            trainingDate: trainingDate,
+            startTime: startTime,
+            exercises: exercises.map { exercise in
+                DraftExercise(id: exercise.id, name: exercise.name, sets: exercise.sets.map {
+                    // Бегущий таймер не сохраняем: отдых не замерен, пока таймер не остановлен.
+                    DraftSet(weight: $0.weight, repetitions: $0.reps, rest: $0.rest > 0 ? $0.rest : nil, isCompleted: $0.isCompleted)
+                })
+            },
+            comment: draftComment,
+            sRPE: draftSRPE
+        )
+    }
+
+    /// Тренировка сохранена или удалена: черновик больше не нужен.
+    func deleteDraft() {
+        guard let draftAutosave else { return }
+        isDraftClosed = true
+        let ownStart = startTime
+        let previous = pendingDraftWrite
+        previous?.cancel()
+        pendingDraftWrite = Task {
+            await previous?.value
+            do {
+                // Файл один на все сессии (таб «Тренировка» и календарь): чужой черновик не стираем.
+                if let stored = try await draftAutosave.storage.load(), stored.startTime != ownStart { return }
+                try await draftAutosave.storage.delete()
+            } catch {
+                Logger.storage.error("Draft delete failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Debounce: серия правок подряд даёт одну запись последнего состояния. Файл пишет актор — UI не ждёт.
+    private func scheduleDraftSave() {
+        guard let draftAutosave, !isDraftClosed, startTime != nil else { return }
+        let previous = pendingDraftWrite
+        previous?.cancel()
+        pendingDraftWrite = Task { [weak self] in
+            do {
+                try await Task.sleep(for: draftAutosave.debounce)
+            } catch {
+                return
+            }
+            guard let draft = self?.makeDraft(userId: draftAutosave.userId) else { return }
+            // Предыдущая запись могла уже писать файл — ждём, чтобы она не легла поверх нашей.
+            await previous?.value
+            do {
+                try await draftAutosave.storage.save(draft)
+            } catch {
+                Logger.storage.error("Draft save failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     // MARK: - Private

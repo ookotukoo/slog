@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 
 struct MainTabView: View {
     enum Tab: Hashable, CaseIterable {
@@ -6,7 +7,13 @@ struct MainTabView: View {
     }
 
     let session: AuthSession
+    var draftStorage: any DraftStoring = DraftStorage.shared
     @State private var selection: Tab = .calendar
+    /// Черновик, найденный при запуске; пока не `nil` — показан алерт.
+    @State private var foundDraft: TrainingDraft?
+    /// Черновик, который пользователь решил продолжить; забирает таб «Тренировка».
+    @State private var draftToRestore: TrainingDraft?
+    @State private var didCheckDraft = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -14,7 +21,7 @@ struct MainTabView: View {
                 .tabItem { Label("Календарь", systemImage: "calendar") }
                 .tag(Tab.calendar)
 
-            NavigationStack { TrainingHomeView() }
+            NavigationStack { TrainingHomeView(userId: session.currentUser?.id, restoreRequest: $draftToRestore) }
                 .tabItem { Label("Тренировка", systemImage: "figure.strengthtraining.traditional") }
                 .tag(Tab.training)
 
@@ -30,10 +37,54 @@ struct MainTabView: View {
                 .tabItem { Label("Настройки", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
+        .environment(\.draftOwnerId, session.currentUser?.id)
         .onChange(of: selection) { oldTab, _ in
             if oldTab == .training {
                 TrainingHomeVM.trainingTabDidResign()
             }
         }
+        .task { await checkDraft() }
+        .alert("Продолжить тренировку?", isPresented: isDraftAlertPresented, presenting: foundDraft) { draft in
+            Button("Продолжить") {
+                draftToRestore = draft
+                selection = .training
+            }
+            Button("Удалить черновик", role: .destructive) {
+                HapticEngine.warning()
+                Task { await deleteDraft() }
+            }
+        } message: { draft in
+            Text(draftMessage(draft))
+        }
+    }
+
+    private var isDraftAlertPresented: Binding<Bool> {
+        Binding(
+            get: { foundDraft != nil },
+            set: { if !$0 { foundDraft = nil } }
+        )
+    }
+
+    /// Один раз за вход: MainTabView живёт, пока пользователь авторизован.
+    private func checkDraft() async {
+        guard !didCheckDraft, let userId = session.currentUser?.id else { return }
+        didCheckDraft = true
+        foundDraft = await draftStorage.takeRestorableDraft(userId: userId)
+    }
+
+    private func deleteDraft() async {
+        do {
+            try await draftStorage.delete()
+        } catch {
+            Logger.storage.error("Draft delete failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func draftMessage(_ draft: TrainingDraft) -> String {
+        let sets = draft.exercises.reduce(0) { $0 + $1.sets.count }
+        let start = draft.startTime.formatted(
+            .dateTime.day().month(.wide).hour().minute().locale(AppLocale.current)
+        )
+        return "Незавершённая тренировка от \(start): упражнений — \(draft.exercises.count), подходов — \(sets)"
     }
 }
