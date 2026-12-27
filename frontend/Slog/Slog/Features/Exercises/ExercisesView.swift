@@ -38,7 +38,12 @@ private struct ExercisesContentView: View {
 
     var body: some View {
         content
-            .searchable(text: $vm.searchText, prompt: "Поиск упражнений")
+            // displayMode .always: на экране, открытом из «Шаблонов», поле иначе скрыто, пока список не потянуть вниз.
+            .searchable(
+                text: $vm.searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Поиск упражнений"
+            )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

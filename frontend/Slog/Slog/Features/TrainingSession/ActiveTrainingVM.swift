@@ -22,7 +22,7 @@ final class ActiveTrainingVM {
     static let weightStep = 1.0
     static let repsStep = 1
     /// Предел колеса ММ:СС.
-    static let maxRestSeconds = 59 * 60 + 59
+    nonisolated static let maxRestSeconds = 59 * 60 + 59
     nonisolated static func defaultExerciseName(_ id: Int) -> String { "Упражнение №\(id)" }
 
     let mode: Mode
@@ -182,6 +182,15 @@ final class ActiveTrainingVM {
     /// Таймер отдыха — только для тренировки, идущей прямо сейчас.
     var usesRestTimer: Bool { startTime != nil }
 
+    func restControl(for set: SessionSet) -> RestControl {
+        guard usesRestTimer else { return .field }
+        switch set.restTimerState {
+        case .idle: return .start
+        case .running: return .running
+        case .stopped: return .field
+        }
+    }
+
     var isEditing: Bool { mode != .create }
 
     // MARK: - Локальный расчёт (§5.6)
@@ -261,10 +270,18 @@ final class ActiveTrainingVM {
         exercises[index].sets.append(SessionSet(weight: previous?.weight ?? 0, reps: previous?.reps ?? 0, rest: rest))
     }
 
-    /// Поле ММ:СС. 0 сохраняется как есть, чтобы показать ошибку и заблокировать «Сохранить».
+    /// Поле ММ:СС. Без таймера 0 сохраняется как есть, чтобы показать ошибку и заблокировать «Сохранить».
+    /// С таймером правится только уже остановленный отдых, и 0 отбрасывается: `hasInvalidRest` его не ловит.
     func updateRest(exerciseId: Int, setId: UUID, seconds: Int) {
-        guard !usesRestTimer, let (exerciseIndex, setIndex) = indices(exerciseId, setId) else { return }
-        exercises[exerciseIndex].sets[setIndex].rest = min(max(0, seconds), Self.maxRestSeconds)
+        guard let (exerciseIndex, setIndex) = indices(exerciseId, setId) else { return }
+        let rest = min(max(0, seconds), Self.maxRestSeconds)
+        var set = exercises[exerciseIndex].sets[setIndex]
+        if usesRestTimer {
+            guard case .stopped = set.restTimerState, rest >= 1 else { return }
+            set.restTimerState = .stopped(seconds: rest)
+        }
+        set.rest = rest
+        exercises[exerciseIndex].sets[setIndex] = set
     }
 
     /// Без таймера `rest` вводится руками, и 0 бэкенд не примет (422).

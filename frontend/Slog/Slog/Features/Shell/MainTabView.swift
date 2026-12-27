@@ -45,7 +45,9 @@ struct MainTabView: View {
         }
         .task { await checkDraft() }
         .alert("Продолжить тренировку?", isPresented: isDraftAlertPresented, presenting: foundDraft) { draft in
-            Button("Продолжить") {
+            // Роль .cancel — чтобы iOS не добавила третью кнопку «Отмена»: она появляется сама,
+            // если есть destructive-действие и нет cancel.
+            Button("Продолжить", role: .cancel) {
                 draftToRestore = draft
                 selection = .training
             }

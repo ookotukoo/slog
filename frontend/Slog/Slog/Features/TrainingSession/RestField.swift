@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Отдых подхода, введённый вручную (прошлая дата и редактирование): значение ММ:СС, тап — колёса.
+/// Отдых подхода с ручной правкой (прошлая дата, редактирование, остановленный таймер): значение ММ:СС, тап — колёса.
 struct RestField: View {
     let seconds: Int
     let number: Int
@@ -41,32 +41,27 @@ private struct RestPickerSheet: View {
     let onChange: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var minutes: Int
-    @State private var seconds: Int
+    @State private var input: RestInput
 
-    init(seconds total: Int, onChange: @escaping (Int) -> Void) {
+    init(seconds: Int, onChange: @escaping (Int) -> Void) {
         self.onChange = onChange
-        let clamped = min(max(0, total), ActiveTrainingVM.maxRestSeconds)
-        _minutes = State(initialValue: clamped / 60)
-        _seconds = State(initialValue: clamped % 60)
+        _input = State(initialValue: RestInput(totalSeconds: seconds))
     }
-
-    private var total: Int { minutes * 60 + seconds }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: Theme.Spacing.xs) {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    wheel(value: $minutes, label: "Минуты")
+                    wheel(value: $input.minutes, label: "Минуты")
                     Text(":")
                         .font(.title2.monospacedDigit())
                         .accessibilityHidden(true)
-                    wheel(value: $seconds, label: "Секунды")
+                    wheel(value: $input.seconds, label: "Секунды")
                     Spacer(minLength: 0)
                 }
                 .frame(height: 180)
-                if total < 1 {
+                if !input.isValid {
                     Text("Отдых — не меньше 1 секунды")
                         .font(Theme.Font.caption)
                         .foregroundStyle(Theme.Palette.destructive)
@@ -80,10 +75,10 @@ private struct RestPickerSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Готово") {
-                        onChange(total)
+                        onChange(input.totalSeconds)
                         dismiss()
                     }
-                    .disabled(total < 1)
+                    .disabled(!input.isValid)
                 }
             }
         }
@@ -91,7 +86,7 @@ private struct RestPickerSheet: View {
 
     private func wheel(value: Binding<Int>, label: String) -> some View {
         Picker(label, selection: value) {
-            ForEach(0...59, id: \.self) { number in
+            ForEach(Array(RestInput.range), id: \.self) { number in
                 Text(String(format: "%02d", number))
                     .monospacedDigit()
                     .tag(number)

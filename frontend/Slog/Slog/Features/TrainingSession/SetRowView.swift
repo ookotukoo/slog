@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Строка подхода: вес, повторения и отдых — «галочка → таймер» или поле ММ:СС без таймера.
+/// Строка подхода: вес, повторения и отдых — «галочка → таймер → поле ММ:СС», без таймера сразу поле.
 struct SetRowView: View {
     let vm: ActiveTrainingVM
     let exerciseId: Int
@@ -55,19 +55,8 @@ struct SetRowView: View {
 
     @ViewBuilder
     private var completionControl: some View {
-        if vm.usesRestTimer {
-            restTimerControl
-        } else {
-            RestField(seconds: set.rest, number: number) {
-                vm.updateRest(exerciseId: exerciseId, setId: set.id, seconds: $0)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var restTimerControl: some View {
-        switch set.restTimerState {
-        case .idle:
+        switch vm.restControl(for: set) {
+        case .start:
             Button {
                 vm.startRestTimer(exerciseId: exerciseId, setId: set.id)
             } label: {
@@ -85,21 +74,21 @@ struct SetRowView: View {
                 vm.stopRestTimer(exerciseId: exerciseId, setId: set.id)
             } label: {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    restLabel(seconds: vm.restElapsedSeconds(set, at: context.date), color: Theme.Palette.accent)
+                    restLabel(seconds: vm.restElapsedSeconds(set, at: context.date))
                 }
                 .modifier(RestPulse())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Отдых идёт")
             .accessibilityHint("Нажмите, чтобы остановить таймер")
-        case .stopped(let seconds):
-            restLabel(seconds: seconds, color: Theme.Palette.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Отдых \(TrainingSessionFormat.clock(seconds: seconds))")
+        case .field:
+            RestField(seconds: set.rest, number: number) {
+                vm.updateRest(exerciseId: exerciseId, setId: set.id, seconds: $0)
+            }
         }
     }
 
-    private func restLabel(seconds: Int, color: Color) -> some View {
+    private func restLabel(seconds: Int) -> some View {
         VStack(spacing: 2) {
             Text(TrainingSessionFormat.clock(seconds: seconds))
                 .font(.system(.headline, design: .monospaced))
@@ -108,7 +97,7 @@ struct SetRowView: View {
             Text("Отдых")
                 .font(.caption2)
         }
-        .foregroundStyle(color)
+        .foregroundStyle(Theme.Palette.accent)
         .frame(minWidth: Theme.Size.stepperTapTarget, minHeight: Theme.Size.stepperTapTarget)
         .contentShape(Rectangle())
     }

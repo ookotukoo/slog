@@ -151,6 +151,19 @@ struct ExercisesVMFilterTests {
         #expect(vm.state != .empty)
     }
 
+    @Test func searchWithinSelectedGroupFindsMatch() async {
+        let vm = await loadedVM()
+
+        vm.selectedMuscleGroupId = MuscleGroup.chest.id
+        vm.searchText = "жим"
+        #expect(vm.filteredExercises == [.benchPress])
+        #expect(!vm.isNothingFound)
+
+        // Группа совпадает, название — нет.
+        vm.searchText = "присед"
+        #expect(vm.isNothingFound)
+    }
+
     @Test func resetFiltersClearsNothingFound() async {
         let vm = await loadedVM()
         vm.searchText = "несуществующее"
@@ -322,6 +335,135 @@ struct ExercisesVMMutationTests {
 
         #expect(vm.deleteError == forbidden)
         #expect(vm.state == .loaded([own]))
+    }
+}
+
+// MARK: - ExerciseDetailVM
+
+@MainActor
+struct ExerciseDetailVMTests {
+
+    @MainActor
+    private final class Spy {
+        var saved = 0
+        var failed = 0
+        var deleted = 0
+
+        var feedback: ExerciseDetailVM.Feedback {
+            .init(saved: { self.saved += 1 }, saveFailed: { self.failed += 1 }, deleted: { self.deleted += 1 })
+        }
+    }
+
+    private func makeDetail(_ service: StubExercisesService, id: Int = Exercise.ownCurl.id) async -> (ExerciseDetailVM, Spy) {
+        let list = makeVM(service)
+        await list.load()
+        list.selectedExerciseID = id
+        let spy = Spy()
+        return (ExerciseDetailVM(exerciseID: id, list: list, feedback: spy.feedback), spy)
+    }
+
+    @Test func globalExerciseIsReadOnly() async {
+        let (vm, _) = await makeDetail(StubExercisesService(listResults: [.success([.benchPress])]), id: Exercise.benchPress.id)
+
+        vm.startEditing()
+
+        #expect(!vm.canEdit)
+        #expect(!vm.isEditing)
+    }
+
+    @Test func exitWithoutChangesReturnsToView() async {
+        let (vm, _) = await makeDetail(StubExercisesService(listResults: [.success([.ownCurl])]))
+        vm.startEditing()
+        #expect(vm.isEditing)
+
+        vm.requestExitEditing()
+
+        #expect(!vm.isEditing)
+        #expect(!vm.isDiscardAlertPresented)
+    }
+
+    @Test func exitWithChangesAsksFirst() async {
+        let (vm, _) = await makeDetail(StubExercisesService(listResults: [.success([.ownCurl])]))
+        vm.startEditing()
+        vm.editor?.name = "Новое"
+
+        vm.requestExitEditing()
+        #expect(vm.isDiscardAlertPresented)
+        #expect(vm.isEditing)
+
+        vm.discardChanges()
+        #expect(!vm.isEditing)
+        #expect(vm.exercise == .ownCurl)
+    }
+
+    @Test func changesAreComparedByValue() async throws {
+        let (vm, _) = await makeDetail(StubExercisesService(listResults: [.success([.ownCurl])]))
+        vm.startEditing()
+        let editor = try #require(vm.editor)
+        let biceps = MuscleGroup(id: 6, name: "Бицепс")
+
+        editor.setCoefficientText("1,0", for: biceps)
+        #expect(!editor.hasChanges)
+        editor.setCoefficientText("0,5", for: biceps)
+        #expect(editor.hasChanges)
+        editor.setCoefficientText("1", for: biceps)
+        editor.typeId = 1
+        #expect(editor.hasChanges)
+        editor.typeId = 2
+        editor.toggle(.chest)
+        #expect(editor.hasChanges)
+    }
+
+    @Test func saveReturnsToViewWithServerData() async {
+        let server = Exercise.fixture(id: 30, name: "Имя с сервера", groups: [.biceps(1)], isGlobal: false)
+        let (vm, spy) = await makeDetail(StubExercisesService(listResults: [.success([.ownCurl])], updateResults: [.success(server)]))
+        vm.startEditing()
+        vm.editor?.name = "Новое"
+
+        await vm.save()
+
+        #expect(!vm.isEditing)
+        #expect(vm.exercise == server)
+        #expect(spy.saved == 1)
+    }
+
+    @Test func failedSaveKeepsForm() async {
+        let (vm, spy) = await makeDetail(StubExercisesService(listResults: [.success([.ownCurl])], updateResults: [.failure(.network)]))
+        vm.startEditing()
+        vm.editor?.name = "Новое"
+
+        await vm.save()
+
+        #expect(vm.editor?.name == "Новое")
+        #expect(vm.editor?.saveError == .network)
+        #expect(spy.saved == 0)
+        #expect(spy.failed == 1)
+    }
+
+    @Test func deleteClosesScreenAndRefreshesList() async {
+        let service = StubExercisesService(listResults: [.success([.ownCurl, .squat]), .success([.squat])], deleteResults: [.success(())])
+        let (vm, spy) = await makeDetail(service)
+        vm.startEditing()
+
+        vm.requestDelete()
+        #expect(vm.isDeleteAlertPresented)
+        await vm.confirmDelete()
+
+        #expect(vm.list.selectedExerciseID == nil)
+        #expect(vm.list.state == .loaded([.squat]))
+        #expect(await service.listCalls == 2)
+        #expect(spy.deleted == 1)
+    }
+
+    @Test func failedDeleteKeepsEditing() async {
+        let (vm, spy) = await makeDetail(StubExercisesService(listResults: [.success([.ownCurl])], deleteResults: [.failure(.network)]))
+        vm.startEditing()
+
+        await vm.confirmDelete()
+
+        #expect(vm.isEditing)
+        #expect(vm.list.deleteError == .network)
+        #expect(spy.deleted == 0)
     }
 }
 

@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// Форма создания и редактирования упражнения (режим задаёт `ExerciseFormVM.mode`).
+/// Форма создания упражнения. Редактирование — в `ExerciseDetailView`, поля общие (`ExerciseFormSections`).
 /// `is_global` в форме нет: пользователь создаёт только свои упражнения.
 struct CreateExerciseView: View {
     // @State — чтобы перерисовка родителя не подменила VM и не стёрла ввод.
     @State private var vm: ExerciseFormVM
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var focusedField: Field?
-
-    private enum Field: Hashable {
-        case name
-        case coefficient(Int)
-    }
+    @FocusState private var focusedField: ExerciseFormField?
 
     init(vm: ExerciseFormVM) {
         _vm = State(initialValue: vm)
@@ -19,9 +14,7 @@ struct CreateExerciseView: View {
 
     var body: some View {
         Form {
-            nameSection
-            typeSection
-            groupsSection
+            ExerciseFormSections(vm: vm, focus: $focusedField)
         }
         .navigationTitle(vm.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -46,13 +39,42 @@ struct CreateExerciseView: View {
         .task { await vm.loadCatalog() }
     }
 
+    private func save() {
+        focusedField = nil
+        Task {
+            guard await vm.save() else {
+                HapticEngine.error()
+                return
+            }
+            HapticEngine.success()
+            dismiss()
+        }
+    }
+}
+
+enum ExerciseFormField: Hashable {
+    case name
+    case coefficient(Int)
+}
+
+/// Поля упражнения для `Form`: общие для создания и редактирования.
+struct ExerciseFormSections: View {
+    @Bindable var vm: ExerciseFormVM
+    var focus: FocusState<ExerciseFormField?>.Binding
+
+    var body: some View {
+        nameSection
+        typeSection
+        groupsSection
+    }
+
     private var nameSection: some View {
         Section {
             TextField("Например, жим лёжа", text: $vm.name)
                 .font(Theme.Font.headline)
                 .textInputAutocapitalization(.sentences)
                 .submitLabel(.done)
-                .focused($focusedField, equals: .name)
+                .focused(focus, equals: .name)
                 .frame(minHeight: Theme.Size.minTapTarget)
             if let error = vm.nameError {
                 InlineFieldError(message: error)
@@ -99,7 +121,7 @@ struct CreateExerciseView: View {
                         set: { vm.setCoefficientText($0, for: group) }
                     ),
                     error: vm.coefficientErrors[group.id],
-                    focus: $focusedField,
+                    focus: focus,
                     focusValue: .coefficient(group.id),
                     onToggle: { vm.toggle(group) }
                 )
@@ -128,18 +150,6 @@ struct CreateExerciseView: View {
         } else {
             Text("Справочник пуст")
                 .foregroundStyle(Theme.Palette.secondary)
-        }
-    }
-
-    private func save() {
-        focusedField = nil
-        Task {
-            guard await vm.save() else {
-                HapticEngine.error()
-                return
-            }
-            HapticEngine.success()
-            dismiss()
         }
     }
 }

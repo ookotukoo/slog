@@ -9,6 +9,7 @@ struct TrafficLightBanner: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var fillOpacity: Double { colorScheme == .dark ? 0.35 : 0.22 }
+    private let shape = RoundedRectangle(cornerRadius: Theme.Radius.l)
 
     var body: some View {
         Button(action: onTap) {
@@ -35,18 +36,13 @@ struct TrafficLightBanner: View {
             .padding(.vertical, Theme.Spacing.xs)
             .frame(minHeight: Theme.Size.minTapTarget)
             .background {
-                RoundedRectangle(cornerRadius: Theme.Radius.m)
+                shape
                     .fill(Color(.secondarySystemBackground))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Theme.Radius.m)
-                            .fill(level.color.opacity(fillOpacity))
-                    }
+                    .overlay { shape.fill(level.color.opacity(fillOpacity)) }
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.Radius.m)
-                    .strokeBorder(level.color.opacity(0.6), lineWidth: 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.m))
+            // strokeBorder рисует внутрь: обычный stroke наполовину выходит за край и обрезается.
+            .overlay { shape.strokeBorder(level.color.opacity(0.6), lineWidth: 1) }
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

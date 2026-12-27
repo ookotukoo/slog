@@ -37,6 +37,14 @@ final class ExerciseFormVM {
     @ObservationIgnored private let locale: Locale
     /// Группы, сохранённые в упражнении: имя денормализовано и может отсутствовать в справочнике.
     @ObservationIgnored private let storedGroups: [MuscleGroupCoefficient]
+    /// Форма в момент открытия — для «есть ли изменения».
+    @ObservationIgnored private var initialSnapshot: Snapshot?
+
+    private struct Snapshot: Equatable {
+        let name: String
+        let typeId: Int?
+        let coefficients: [Int: Double?]
+    }
 
     init(mode: Mode, parent: ExercisesVM, locale: Locale = AppLocale.current) {
         self.mode = mode
@@ -56,6 +64,18 @@ final class ExerciseFormVM {
                 exercise.muscleGroupInExercise.map { ($0.id, CoefficientFormat.string($0.coefficient, locale: locale)) }
             ) { first, _ in first }
         }
+        initialSnapshot = snapshot
+    }
+
+    /// Сравнение по значению: «0,5» и «0.5» — одно и то же.
+    var hasChanges: Bool { snapshot != initialSnapshot }
+
+    private var snapshot: Snapshot {
+        Snapshot(
+            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+            typeId: typeId,
+            coefficients: coefficientTexts.mapValues { CoefficientFormat.parse($0, locale: locale) }
+        )
     }
 
     var title: String {

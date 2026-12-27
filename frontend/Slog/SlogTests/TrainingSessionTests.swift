@@ -282,6 +282,96 @@ struct RestTimerTests {
     }
 }
 
+// MARK: - Правка остановленного отдыха
+
+@MainActor
+struct StoppedRestEditingTests {
+
+    private func stoppedSession(seconds: TimeInterval = 90) -> (ActiveTrainingVM, UUID) {
+        let (vm, clock, _) = makeSession()
+        vm.addExercise(.bench)
+        let set = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+        vm.startRestTimer(exerciseId: Exercise.bench.id, setId: set)
+        clock.advance(seconds)
+        vm.stopRestTimer(exerciseId: Exercise.bench.id, setId: set)
+        return (vm, set)
+    }
+
+    @Test func controlGoesFromStartToRunningToField() {
+        let (vm, clock, _) = makeSession()
+        vm.addExercise(.bench)
+        let set = vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+        #expect(vm.restControl(for: vm.exercises[0].sets[0]) == .start)
+
+        vm.startRestTimer(exerciseId: Exercise.bench.id, setId: set)
+        #expect(vm.restControl(for: vm.exercises[0].sets[0]) == .running)
+
+        clock.advance(30)
+        vm.stopRestTimer(exerciseId: Exercise.bench.id, setId: set)
+        #expect(vm.restControl(for: vm.exercises[0].sets[0]) == .field)
+    }
+
+    @Test func startIsNotAvailableAfterStopAndEdit() {
+        let (vm, set) = stoppedSession()
+
+        vm.startRestTimer(exerciseId: Exercise.bench.id, setId: set)
+        #expect(vm.restControl(for: vm.exercises[0].sets[0]) == .field)
+
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: set, seconds: 45)
+        #expect(vm.restControl(for: vm.exercises[0].sets[0]) == .field)
+    }
+
+    @Test func doneUpdatesRestAndRequestBody() {
+        let (vm, set) = stoppedSession()
+        var input = RestInput(totalSeconds: vm.exercises[0].sets[0].rest)
+        #expect(input == RestInput(minutes: 1, seconds: 30))
+
+        input.minutes = 2
+        input.seconds = 5
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: set, seconds: input.totalSeconds)
+
+        #expect(vm.exercises[0].sets[0].rest == 125)
+        #expect(vm.exercises[0].sets[0].restTimerState == .stopped(seconds: 125))
+        #expect(vm.makeInput(sRPE: 7, comment: nil, time: 600).trainingDetails[0].sets[0].rest == 125)
+    }
+
+    @Test func cancelKeepsRest() {
+        let (vm, _) = stoppedSession()
+        // «Отмена» выбрасывает черновик ввода: до «Готово» подход не меняется.
+        var input = RestInput(totalSeconds: vm.exercises[0].sets[0].rest)
+        input.minutes = 10
+
+        #expect(input.totalSeconds == 630)
+        #expect(vm.exercises[0].sets[0].rest == 90)
+        #expect(vm.exercises[0].sets[0].restTimerState == .stopped(seconds: 90))
+    }
+
+    @Test(arguments: [(0, 1, true), (59, 59, true), (1, 0, true), (0, 0, false), (60, 0, false), (0, 60, false), (-1, 30, false)])
+    func inputValidation(minutes: Int, seconds: Int, isValid: Bool) {
+        #expect(RestInput(minutes: minutes, seconds: seconds).isValid == isValid)
+    }
+
+    @Test func zeroIsRejectedAndRunningTimerIsNotEditable() {
+        let (vm, set) = stoppedSession()
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: set, seconds: 0)
+        #expect(vm.exercises[0].sets[0].rest == 90)
+
+        let second = vm.addFilledSet(exercise: .bench, weight: 60, reps: 8)
+        vm.startRestTimer(exerciseId: Exercise.bench.id, setId: second)
+        vm.updateRest(exerciseId: Exercise.bench.id, setId: second, seconds: 40)
+        #expect(vm.exercises[0].sets[1].rest == 0)
+        #expect(vm.restControl(for: vm.exercises[0].sets[1]) == .running)
+    }
+
+    @Test func pastDateAlwaysShowsField() {
+        let vm = makePastSession()
+        vm.addExercise(.bench)
+        vm.addFilledSet(exercise: .bench, weight: 60, reps: 10)
+
+        #expect(vm.restControl(for: vm.exercises[0].sets[0]) == .field)
+    }
+}
+
 // MARK: - time
 
 @MainActor

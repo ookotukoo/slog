@@ -74,31 +74,21 @@ struct ActiveTrainingView: View {
         }
     }
 
-    @ViewBuilder
+    /// Один `List` и для пустой тренировки: смена контейнера сдвигала бы баннер при первом упражнении.
     private func exercisesContent(banner: TrafficLightBanner?) -> some View {
-        if vm.exercises.isEmpty {
-            VStack(spacing: 0) {
-                if let banner {
+        List {
+            if let banner {
+                // Заголовок секции, а не строка: углы строки insetGrouped обрезает система своим радиусом.
+                Section {} header: {
                     banner
-                        .padding(.horizontal, Theme.Spacing.m)
-                        .padding(.top, Theme.Spacing.s)
+                        .textCase(nil)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowBackground(Color.clear)
                 }
-                EmptyStateView(
-                    systemImage: "dumbbell",
-                    title: "Добавьте упражнение",
-                    subtitle: "Выберите упражнение и записывайте подходы",
-                    action: .init(title: "Добавить упражнение") { isPickerPresented = true }
-                )
             }
-        } else {
-            List {
-                if let banner {
-                    Section {
-                        banner
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
-                }
+            if vm.exercises.isEmpty {
+                emptyState
+            } else {
                 SessionExerciseSections(
                     vm: vm,
                     focus: $focusedField,
@@ -107,9 +97,41 @@ struct ActiveTrainingView: View {
                     onAddExercise: { isPickerPresented = true }
                 )
             }
-            .listStyle(.insetGrouped)
-            .scrollDismissesKeyboard(.interactively)
-            .exerciseRemovalAlert($exercisePendingRemoval, vm: vm)
+        }
+        .listStyle(.insetGrouped)
+        .contentMargins(.top, Theme.Spacing.s, for: .scrollContent)
+        .scrollDismissesKeyboard(.interactively)
+        .exerciseRemovalAlert($exercisePendingRemoval, vm: vm)
+    }
+
+    // Не EmptyStateView: он сам ScrollView на высоту экрана и в строке списка обрезается.
+    private var emptyState: some View {
+        Section {
+            VStack(spacing: Theme.Spacing.m) {
+                Image(systemName: "dumbbell")
+                    .font(.system(size: Theme.Size.emptyStateIcon))
+                    .foregroundStyle(Theme.Palette.secondary)
+                    .accessibilityHidden(true)
+                VStack(spacing: Theme.Spacing.xs) {
+                    Text("Добавьте упражнение")
+                        .font(Theme.Font.title)
+                    Text("Выберите упражнение и записывайте подходы")
+                        .foregroundStyle(Theme.Palette.secondary)
+                }
+                .multilineTextAlignment(.center)
+                Button {
+                    isPickerPresented = true
+                } label: {
+                    Text("Добавить упражнение")
+                        .font(Theme.Font.headline)
+                        .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .padding(.top, Theme.Spacing.xs)
+            }
+            .padding(.vertical, Theme.Spacing.xl * 2)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
     }
 
