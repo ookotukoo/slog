@@ -58,6 +58,7 @@ private struct TrainingDetailContentView: View {
         .alert("Отменить изменения?", isPresented: $vm.isDiscardAlertPresented) {
             Button("Продолжить редактирование", role: .cancel) {}
             Button("Выйти без сохранения", role: .destructive) {
+                HapticEngine.warning()
                 vm.discardChanges()
             }
         } message: {
@@ -110,7 +111,7 @@ private struct TrainingReadView: View {
                     Text("Подход \(offset + 1)")
                         .foregroundStyle(Theme.Palette.secondary)
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
+                    VStack(alignment: .trailing, spacing: Theme.Spacing.xxs) {
                         Text("\(TrainingFormat.weight(set.weight)) × \(set.repetitions)")
                             .font(Theme.Font.body.monospacedDigit())
                             .foregroundStyle(Theme.Palette.primary)
@@ -181,14 +182,10 @@ private struct TrainingEditForm: View {
             LabeledContent("Тоннаж", value: TrainingSessionFormat.weight(editor.totalWeight))
             LabeledContent("Подходы", value: "\(editor.setsCount)")
             if !editor.hasCountedSets {
-                Text("Добавьте хотя бы один подход")
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(Theme.Palette.destructive)
+                InlineFieldError(message: "Добавьте хотя бы один подход")
             }
             if editor.hasInvalidRest {
-                Text("Отдых в каждом подходе — не меньше 1 секунды")
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(Theme.Palette.destructive)
+                InlineFieldError(message: "Отдых в каждом подходе — не меньше 1 секунды")
             }
         } header: {
             Text(vm.day.title)

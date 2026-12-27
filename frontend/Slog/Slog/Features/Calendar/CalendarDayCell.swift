@@ -16,6 +16,9 @@ struct CalendarDayCell: View {
                 Text("\(calendar.component(.day, from: day.date))")
                     .font(.body.monospacedDigit())
                     .fontWeight(isToday ? .bold : .regular)
+                    // Кружок фиксирован шириной колонки (7 в ряд): на крупном шрифте число уменьшаем, а не обрезаем.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .foregroundStyle(numberColor)
                     .frame(width: Self.circleSize, height: Self.circleSize)
                     .background {

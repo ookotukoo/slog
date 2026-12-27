@@ -16,7 +16,7 @@ struct TemplatesView: View {
                     subtitle: "Не удалось инициализировать сетевой слой"
                 )
             } else {
-                LoadingView()
+                SkeletonListView()
             }
         }
         .navigationTitle("Шаблоны")
@@ -138,7 +138,7 @@ private struct TemplateRow: View {
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
                 .font(Theme.Font.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Theme.Palette.secondary)
                 .accessibilityHidden(true)
         }
         .frame(minHeight: Theme.Size.minTapTarget)

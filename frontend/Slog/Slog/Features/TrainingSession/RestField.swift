@@ -14,13 +14,16 @@ struct RestField: View {
         Button {
             isPickerPresented = true
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: Theme.Spacing.xxs) {
                 Text(TrainingSessionFormat.clock(seconds: seconds))
                     .font(.system(.headline, design: .monospaced))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text("Отдых")
                     .font(.caption2)
+                    // Колонка отдыха фиксированной ширины: на accessibility-размерах слово иначе обрезается до «От…».
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
             }
             .foregroundStyle(isValid ? Theme.Palette.accent : Theme.Palette.destructive)
             .frame(minWidth: Theme.Size.stepperTapTarget, minHeight: Theme.Size.stepperTapTarget)
@@ -62,9 +65,7 @@ private struct RestPickerSheet: View {
                 }
                 .frame(height: 180)
                 if !input.isValid {
-                    Text("Отдых — не меньше 1 секунды")
-                        .font(Theme.Font.caption)
-                        .foregroundStyle(Theme.Palette.destructive)
+                    InlineFieldError(message: "Отдых — не меньше 1 секунды")
                 }
             }
             .navigationTitle("Отдых")

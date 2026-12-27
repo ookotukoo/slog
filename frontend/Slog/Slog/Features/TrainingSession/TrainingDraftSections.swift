@@ -32,9 +32,7 @@ struct TrainingDraftSections: View {
             }
             .frame(height: 216)
             if (vm.isDurationEdited || vm.isEditing) && !vm.isDurationValid {
-                Text("Длительность — не меньше 1 минуты")
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(Theme.Palette.destructive)
+                InlineFieldError(message: "Длительность — не меньше 1 минуты")
             }
         } header: {
             Text("Длительность")
@@ -93,7 +91,8 @@ struct TrainingDraftSections: View {
                 if vm.draftComment.isEmpty {
                     Text("Как прошло? (необязательно)")
                         .foregroundStyle(Theme.Palette.secondary)
-                        .padding(.top, 8)
+                        // Совпадает с внутренним отступом текста TextEditor, иначе подсказка «прыгает» при вводе.
+                        .padding(.top, Theme.Spacing.xs)
                         .padding(.leading, 5)
                         .accessibilityHidden(true)
                 }

@@ -18,7 +18,8 @@ struct DayDetailView: View {
                     subtitle: "Не удалось инициализировать сетевой слой"
                 )
             } else {
-                LoadingView()
+                // Тот же skeleton, что и при загрузке VM, — без мигания спиннер → список.
+                SkeletonListView(rowCount: 3)
             }
         }
         .navigationTitle(DayTitleFormatter.dayMonth(from: date))

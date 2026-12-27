@@ -70,10 +70,7 @@ private struct CalendarContentView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    // На экране календаря выбранной даты обычно нет: selectedDate сразу открывает DayDetail.
-                    createFlow.begin(date: vm.selectedDate ?? Date())
-                } label: {
+                Button(action: createTraining) {
                     Image(systemName: "plus")
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
@@ -85,6 +82,11 @@ private struct CalendarContentView: View {
             Task { await vm.refreshCurrentMonth() }
         })
         .errorAlert($vm.refreshError, onRetry: { Task { await vm.refresh() } })
+    }
+
+    private func createTraining() {
+        // На экране календаря выбранной даты обычно нет: selectedDate сразу открывает DayDetail.
+        createFlow.begin(date: vm.selectedDate ?? Date())
     }
 
     @ViewBuilder
@@ -118,13 +120,13 @@ private struct CalendarContentView: View {
                 Text("Запишите первую — она появится в календаре точкой под датой.")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.Palette.secondary)
-                Button {} label: {
+                Button(action: createTraining) {
                     Text("Создать тренировку")
                         .font(Theme.Font.headline)
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(true)
+                .disabled(apiClient == nil)
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, Theme.Spacing.l)

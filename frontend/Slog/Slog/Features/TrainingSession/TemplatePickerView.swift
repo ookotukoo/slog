@@ -21,7 +21,7 @@ struct TemplatePickerView: View {
                         subtitle: "Не удалось инициализировать сетевой слой"
                     )
                 } else {
-                    LoadingView()
+                    SkeletonListView()
                 }
             }
             .navigationTitle("Шаблон")
@@ -58,9 +58,7 @@ private struct TemplatePickerContentView: View {
             EmptyStateView(
                 systemImage: "list.bullet.rectangle",
                 title: "Нет шаблонов",
-                subtitle: "Шаблоны появятся в разделе «Шаблоны»",
-                // Управление шаблонами — Task 11.
-                action: .init(title: "Создать шаблон", isEnabled: false) {}
+                subtitle: "Шаблоны появятся в разделе «Шаблоны»"
             )
         case .loaded(let templates):
             List(templates) { template in

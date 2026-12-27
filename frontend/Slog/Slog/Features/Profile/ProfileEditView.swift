@@ -51,12 +51,12 @@ struct ProfileEditView: View {
                     .pickerStyle(.segmented)
                     .frame(minHeight: Theme.Size.minTapTarget)
                     if let error = vm.error(for: .gender) {
-                        InlineErrorText(message: error)
+                        InlineFieldError(message: error)
                     }
                 }
 
                 if let error = vm.saveError {
-                    InlineErrorText(message: error.message)
+                    InlineFieldError(message: error.message)
                 }
 
                 AuthPrimaryButton(title: "Сохранить", isLoading: vm.isSaving, action: save)

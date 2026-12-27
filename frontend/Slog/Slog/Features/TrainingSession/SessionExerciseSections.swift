@@ -63,7 +63,7 @@ struct SessionExerciseSections: View {
                     Image(systemName: "chevron.right")
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
                         Text(exercise.name)
                             .font(Theme.Font.headline)
                             .foregroundStyle(Theme.Palette.primary)

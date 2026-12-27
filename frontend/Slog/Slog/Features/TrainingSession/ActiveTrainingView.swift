@@ -157,7 +157,7 @@ struct ActiveTrainingView: View {
     }
 
     private func summaryItem(title: String, value: String) -> some View {
-        VStack(spacing: 2) {
+        VStack(spacing: Theme.Spacing.xxs) {
             Text(value)
                 .font(Theme.Font.headline.monospacedDigit())
                 .lineLimit(1)

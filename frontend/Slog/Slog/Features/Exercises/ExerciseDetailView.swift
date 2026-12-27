@@ -35,6 +35,7 @@ struct ExerciseDetailView: View {
         .alert("Отменить изменения?", isPresented: $vm.isDiscardAlertPresented) {
             Button("Продолжить редактирование", role: .cancel) {}
             Button("Выйти без сохранения", role: .destructive) {
+                HapticEngine.warning()
                 vm.discardChanges()
             }
         } message: {

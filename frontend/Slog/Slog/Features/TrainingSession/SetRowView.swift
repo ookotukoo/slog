@@ -89,13 +89,15 @@ struct SetRowView: View {
     }
 
     private func restLabel(seconds: Int) -> some View {
-        VStack(spacing: 2) {
+        VStack(spacing: Theme.Spacing.xxs) {
             Text(TrainingSessionFormat.clock(seconds: seconds))
                 .font(.system(.headline, design: .monospaced))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Text("Отдых")
                 .font(.caption2)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
         }
         .foregroundStyle(Theme.Palette.accent)
         .frame(minWidth: Theme.Size.stepperTapTarget, minHeight: Theme.Size.stepperTapTarget)

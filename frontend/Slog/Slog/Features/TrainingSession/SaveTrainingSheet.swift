@@ -53,9 +53,7 @@ struct SaveTrainingSheet: View {
             LabeledContent("Упражнения", value: "\(vm.exercises.filter { !$0.countedSets.isEmpty }.count)")
             LabeledContent("Время", value: TrainingSessionFormat.clock(seconds: vm.actualTimeAtFinish ?? vm.durationParts.totalSeconds))
             if vm.hasInvalidRest {
-                Text("Отдых в каждом подходе — не меньше 1 секунды")
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(Theme.Palette.destructive)
+                InlineFieldError(message: "Отдых в каждом подходе — не меньше 1 секунды")
             }
         }
         .monospacedDigit()

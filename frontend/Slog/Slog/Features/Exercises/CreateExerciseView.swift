@@ -163,6 +163,8 @@ private struct MuscleGroupRow<Field: Hashable>: View {
     let focusValue: Field
     let onToggle: () -> Void
 
+    @ScaledMetric(relativeTo: .title3) private var coefficientWidth: CGFloat = 72
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack(spacing: Theme.Spacing.s) {
@@ -188,7 +190,8 @@ private struct MuscleGroupRow<Field: Hashable>: View {
                         .keyboardType(.decimalPad)
                         .font(.title3.monospacedDigit().weight(.semibold))
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 72, height: Theme.Size.minTapTarget)
+                        .frame(width: coefficientWidth)
+                        .frame(minHeight: Theme.Size.minTapTarget)
                         .focused(focus, equals: focusValue)
                         .accessibilityLabel("Коэффициент для группы \(group.name)")
                 }
@@ -198,17 +201,5 @@ private struct MuscleGroupRow<Field: Hashable>: View {
             }
         }
         .sensoryFeedback(.selection, trigger: isSelected)
-    }
-}
-
-/// Инлайн-ошибка поля. `InlineErrorText` из Auth не переиспользуем — фичи не зависят друг от друга.
-private struct InlineFieldError: View {
-    let message: String
-
-    var body: some View {
-        Label(message, systemImage: "exclamationmark.circle.fill")
-            .font(Theme.Font.caption)
-            .foregroundStyle(Theme.Palette.destructive)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

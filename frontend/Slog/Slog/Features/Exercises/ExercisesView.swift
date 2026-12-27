@@ -16,7 +16,7 @@ struct ExercisesView: View {
                     subtitle: "Не удалось инициализировать сетевой слой"
                 )
             } else {
-                LoadingView()
+                SkeletonListView()
             }
         }
         .navigationTitle("Упражнения")
