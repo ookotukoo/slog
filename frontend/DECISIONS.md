@@ -740,10 +740,54 @@
 - Новые файлы в Features/ подхватываются автоматически
   (синхронизированные группы Xcode), pbxproj не менялся.
 
+## 2026-12-28 — Final-2 (полировка UI + InlineFieldError)
+
+- InlineFieldError вынесен в Core/UI/InlineFieldError.swift (красный
+  текст Theme.Palette.destructive + иконка, caption). Заменён в
+  Exercises/CreateExerciseView (была приватная копия), TrainingSession
+  (SaveTrainingSheet, RestField, TrainingDraftSections),
+  Calendar/TrainingDetailView (2 места), Profile/ProfileEditView
+  (был Auth/InlineErrorText; сам файл остался — его использует Auth).
+  В Templates инлайн-ошибок под полем нет (красная рамка + серый
+  футер, решение Task 11) — не трогали. Закрыт техдолг
+  «InlineFieldError → Core/UI».
+- Визуально у инлайн-ошибок появилась иконка — единый вид.
+- Dark mode: шеврон в TemplatesView .tertiary → Theme.Palette.secondary.
+- Dynamic Type: minimumScaleFactor в CalendarDayCell (число дня),
+  RestField и SetRowView (подпись «Отдых» в колонке 72pt);
+  @ScaledMetric для ширины поля коэффициента в CreateExerciseView
+  (высота — минимальная, не фиксированная). Высоты колёс-пикеров
+  (216/180/150) оставлены — системные.
+- 4 состояния: CalendarView кнопка «Создать тренировку» в empty
+  теперь открывает тот же сценарий создания, что «+» в навбаре
+  (была disabled). TemplatePickerView — неактивная кнопка «Создать
+  шаблон» и комментарий «Task 11» удалены.
+- Haptics: HapticEngine.warning() на «Выйти без сохранения» в
+  TrainingDetailView, ExerciseDetailView, TemplateEditView.
+- Skeleton: LoadingView → SkeletonListView в DayDetailView,
+  ExercisesView, TemplatesView, TemplatePickerView. Профиль, форма
+  шаблона, графики — ProgressView (не списки).
+- Theme: spacing 2 → Theme.Spacing.xxs (ActiveTrainingView,
+  SessionExerciseSections, SetRowView, RestField,
+  TrainingDetailView); padding(.top, 8) → Theme.Spacing.xs. 0 и 5
+  оставлены осознанно (внутренний отступ TextEditor, подгонка).
+- TODO / try! / fatalError в исходниках нет.
+- Accessibility label на иконках-кнопках — уже были везде.
+- Тесты: SlogTests 588 + UI-тесты в схеме (осознанно, решение
+  2026-12-27), полный прогон TEST SUCCEEDED, новых warnings нет
+  (кроме прежнего системного appintentsmetadataprocessor).
+- AboutView (Settings) — заглушка «Раздел в разработке» оставлена
+  осознанно, Post-MVP (продуктовое решение, не полировка).
+- Новые файлы (InlineFieldError.swift) подхвачены синхронизированными
+  группами Xcode, pbxproj не менялся.
+
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено и запушено:** Task 0–15, 11.1, 12.0, 12.1.
-- **Следующая задача:** Task Final (полировка + миграция строк).
+- **Выполнено и запушено:** Task 0–15, 11.1, 12.0, 12.1, Final-1, Final-2.
+- **Следующая задача:** Final-3 (миграция строк в Localizable.xcstrings),
+  затем Final-3.1 (переключение AppLocale.current → Locale.current
+  после добавления локализаций в Xcode UI человеком), затем Final-4
+  (интерактивная карта тела — обсудить отдельно).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.
