@@ -3977,8 +3977,48 @@ Changelog по §8 AGENTS.md: файлы, тесты, что проверено,
 Changelog: одна строка — что изменено, и результат тестов.
 ```
 
+## Final-2 — полировка UI + InlineFieldError
 
+**Промпт:**
+```
+Прочитай AGENTS.md, frontend/DECISIONS.md, frontend/API_CONTRACT.md. Не читай backend.
 
+Задача Final-2: полировка UI и InlineFieldError. Разрешено менять:
+- frontend/Slog/Slog/Core/UI/ (новый InlineFieldError)
+- frontend/Slog/Slog/Features/ (все фичи, осторожно, без изменения логики)
+- frontend/Slog/SlogTests/ (дополнить)
+Не трогать Core/Networking, Core/Models, Core/Storage, App/SlogApp.swift, Shell/MainTabView, pbxproj.
+
+1. InlineFieldError в Core/UI.
+Сейчас компонент показа ошибки под полем дублируется в TrainingSession и Templates. Вынеси в Core/UI/InlineFieldError.swift (публичная struct View). Используй в TrainingSession и Templates вместо локальных копий. Поведение не меняется: красный текст под полем, русское сообщение. Если в других фичах есть такая же копия — тоже замени. Не меняй тексты ошибок.
+
+2. Полировка по чек-листу AGENTS §6.
+Пройдись по всем экранам Features/ и проверь:
+- Dark mode: контраст текста и фонов, особенно на карточках, баннерах, чипах, графиках. Проверять в dark mode первым.
+- Dynamic Type до .accessibility3: layout не ломается, текст не обрезается, кнопки не уезжают. Если где-то фиксированные высоты — замени на гибкие.
+- Все списки имеют 4 состояния: loading / loaded / empty / error. Если где-то нет — добавь.
+- Haptics на destructive и confirm actions: удаление, сохранение, выход. Проверь, что HapticEngine вызывается.
+- Skeleton-загрузка: используй SkeletonListView из Core/UI в списках при loading, где это уместно (не на всех экранах, а где список). Если уже есть ProgressView — можно оставить, но skeleton предпочтительнее для списков.
+- Отступы соответствуют Theme (Core/UI/Theme.swift): 4/8/12/16/24/32, радиусы 8/12/16/20. Найди хардкод-числа и замени на константы, где явно.
+- Accessibility label на иконках-кнопках: все кнопки с иконкой без текста должны иметь accessibilityLabel.
+- Убери TODO, try!, fatalError в не-precondition путях. Если try! в тестах — можно оставить. Если fatalError в невозможной ветке — замени на preconditionFailure или обработай.
+Не делай редизайн, не меняй навигацию, не меняй логику. Только полировка.
+
+3. Тесты.
+Если менял логику (например, состояния списков, валидацию) — добавь/поправь unit-тесты. Если только UI — достаточно сборки и существующих тестов. Проверь, что все старые тесты зелёные.
+
+Чего не делать:
+- Не трогать Auth (готова).
+- Не трогать Core/Networking, Core/Models, Core/Storage.
+- Не менять AppLocale.
+- Не менять pbxproj.
+- Не добавлять зависимости.
+- Не делать Final-1 и Final-3 (это отдельные задачи).
+
+Проверка: build + test exit 0. Никаких новых warnings.
+
+Changelog: что исправлено по каждому пункту, что уже было ок, какие файлы затронуты, тесты.
+```
 
 ---
 
