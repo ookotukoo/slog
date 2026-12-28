@@ -60,7 +60,7 @@ struct DayDetailVMTests {
         await vm.load(for: day(2026, 12, 7))
 
         #expect(vm.exerciseName(for: 12) == "Жим лёжа")
-        #expect(vm.exerciseName(for: 99) == "Упражнение №99")
+        #expect(vm.exerciseName(for: 99) == String(localized: "calendar.day.exercise_fallback", defaultValue: "\(99)"))
     }
 
     @Test func deleteSuccessRemovesTrainingAndClosesDetail() async {
@@ -113,10 +113,10 @@ struct DayDetailVMTests {
         #expect(vm.title == "7 декабря 2026, понедельник")
     }
 
-    @Test func defaultTitleIsRussian() {
+    @Test func defaultTitleUsesAppLocale() {
         let vm = DayDetailVM(date: day(2026, 12, 8), service: StubDayDetailService(fetchResults: []))
 
-        #expect(vm.title == "8 декабря 2026, вторник")
+        #expect(vm.title == DayTitleFormatter(locale: AppLocale.current).string(from: day(2026, 12, 8)))
     }
 
     private func makeVM(service: StubDayDetailService) -> DayDetailVM {
@@ -135,16 +135,23 @@ struct DayTitleFormatterTests {
         #expect(formatter.string(from: day(2026, 3, 1)) == "1 марта 2026, воскресенье")
     }
 
-    /// Дефолты берут `AppLocale`, а не системную локаль симулятора.
-    @Test func defaultLocaleIsRussian() {
-        #expect(DayTitleFormatter().string(from: day(2026, 12, 8)) == "8 декабря 2026, вторник")
-        #expect(DayTitleFormatter().string(from: day(2027, 1, 4)) == "4 января 2027, понедельник")
+    @Test func defaultLocaleIsAppLocale() {
+        #expect(DayTitleFormatter().string(from: day(2026, 12, 8))
+                == DayTitleFormatter(locale: AppLocale.current).string(from: day(2026, 12, 8)))
+    }
+
+    @Test func russianFormatterOnMondayInJanuary() {
+        let formatter = DayTitleFormatter(locale: Locale(identifier: "ru_RU"), timeZone: .current)
+
+        #expect(formatter.string(from: day(2027, 1, 4)) == "4 января 2027, понедельник")
     }
 
     /// Заголовок навбара DayDetailView и VoiceOver-метка ячейки календаря.
-    @Test func dayMonthIsRussianByDefault() {
-        #expect(DayTitleFormatter.dayMonth(from: day(2026, 12, 8)) == "8 декабря")
-        #expect(DayTitleFormatter.dayMonth(from: day(2027, 1, 1)) == "1 января")
+    @Test func dayMonthIsRussianGenitive() {
+        let ru = Locale(identifier: "ru_RU")
+        #expect(DayTitleFormatter.dayMonth(from: day(2026, 12, 8), locale: ru) == "8 декабря")
+        #expect(DayTitleFormatter.dayMonth(from: day(2027, 1, 1), locale: ru) == "1 января")
+        #expect(DayTitleFormatter.dayMonth(from: day(2027, 1, 1)) == DayTitleFormatter.dayMonth(from: day(2027, 1, 1), locale: AppLocale.current))
     }
 
     @Test func monthAndWeekdayFollowLocale() {
@@ -187,17 +194,26 @@ struct DayDetailServiceTests {
 
 struct TrainingFormatTests {
 
-    @Test func weightUsesLocaleDecimalSeparator() {
-        #expect(TrainingFormat.weight(62.5, locale: Locale(identifier: "ru_RU")) == "62,5 кг")
-        #expect(TrainingFormat.weight(600, locale: Locale(identifier: "ru_RU")) == "600 кг")
-        #expect(TrainingFormat.weight(62.5, locale: Locale(identifier: "en_US")) == "62.5 кг")
+    // Единица «кг» из каталога зависит от языка процесса — сравниваем с ключом;
+    // сам текст закреплён в LocalizationCatalogTests.
+    private func kg(_ number: String) -> String {
+        String(localized: "calendar.format.weight_kg", defaultValue: "\(number)")
     }
 
-    @Test func defaultsUseRussianLocale() {
-        #expect(TrainingFormat.weight(62.5) == "62,5 кг")
-        #expect(TrainingFormat.weight(2.25) == "2,25 кг")
+    @Test func weightUsesLocaleDecimalSeparator() {
+        #expect(TrainingFormat.weight(62.5, locale: Locale(identifier: "ru_RU")) == kg("62,5"))
+        #expect(TrainingFormat.weight(600, locale: Locale(identifier: "ru_RU")) == kg("600"))
+        #expect(TrainingFormat.weight(62.5, locale: Locale(identifier: "en_US")) == kg("62.5"))
+    }
+
+    @Test func defaultsUseAppLocale() {
+        #expect(TrainingFormat.weight(2.25) == TrainingFormat.weight(2.25, locale: AppLocale.current))
+        #expect(TrainingFormat.duration(seconds: 3_900) == TrainingFormat.duration(seconds: 3_900, locale: AppLocale.current))
+    }
+
+    @Test func russianDurationUnits() {
         // Точный вид сокращений задаёт ICU — проверяем, что единицы русские.
-        let duration = TrainingFormat.duration(seconds: 3_900)
+        let duration = TrainingFormat.duration(seconds: 3_900, locale: Locale(identifier: "ru_RU"))
         #expect(duration.contains("ч"))
         #expect(duration.contains("мин"))
     }

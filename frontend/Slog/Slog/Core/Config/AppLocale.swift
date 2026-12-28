@@ -1,11 +1,10 @@
 import Foundation
 
-// Временно: до Task Final приложение только на русском, а системная
-// локаль может резолвиться в английский из-за отсутствия
-// CFBundleLocalizations. После миграции в Localizable.xcstrings
-// заменить на .current.
+// Единая точка локали UI: строки в Localizable.xcstrings (ru, en),
+// локализации объявлены в проекте, поэтому Locale.current резолвится
+// в язык системы и даты/числа совпадают с языком строк.
 nonisolated enum AppLocale {
-    static let current = Locale(identifier: "ru_RU")
+    static let current = Locale.current
 }
 
 nonisolated enum AppCalendar {

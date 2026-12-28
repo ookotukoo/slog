@@ -24,7 +24,7 @@ struct WeightFormatTests {
     }
 
     @Test func parseUsesAppLocaleByDefault() {
-        #expect(WeightFormat.parseWeight("62,5") == 62.5)
+        #expect(WeightFormat.parseWeight("62,5") == WeightFormat.parseWeight("62,5", locale: AppLocale.current))
     }
 
     // MARK: - parseDecimal
@@ -51,7 +51,7 @@ struct WeightFormatTests {
     }
 
     @Test func formatUsesAppLocaleByDefault() {
-        #expect(WeightFormat.formatWeight(62.5) == "62,5")
+        #expect(WeightFormat.formatWeight(62.5) == WeightFormat.formatWeight(62.5, locale: AppLocale.current))
     }
 
     // MARK: - roundToHundredths

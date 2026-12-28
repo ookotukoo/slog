@@ -276,28 +276,28 @@ struct MonthGridTests {
 
 // MARK: - AppLocale / AppCalendar
 
-/// Не зависят от языка симулятора: всё идёт через дефолты, а не через `Locale.current`.
+/// Не зависят от языка симулятора: русские ожидания — с явной локалью ru_RU.
 @MainActor
 struct AppLocaleCalendarTests {
 
-    @Test func appCalendarIsRussianGregorianWithMondayFirst() {
-        #expect(AppLocale.current.identifier == "ru_RU")
+    @Test func appLocaleFollowsSystemAndCalendarIsGregorianWithMondayFirst() {
+        #expect(AppLocale.current == Locale.current)
         #expect(AppCalendar.current.identifier == .gregorian)
         #expect(AppCalendar.current.locale == AppLocale.current)
         #expect(AppCalendar.current.firstWeekday == 2)
     }
 
-    @Test func defaultVMMonthTitleIsRussian() async {
-        let vm = CalendarVM(service: StubCalendarService(results: []), now: { day(2026, 12, 15) })
+    @Test func russianVMMonthTitle() async {
+        let vm = CalendarVM(service: StubCalendarService(results: []), calendar: Self.russianCalendar, now: { day(2026, 12, 15) })
 
         #expect(vm.monthTitle == "Декабрь 2026")
         await vm.loadNextMonth()
         #expect(vm.monthTitle == "Январь 2027")
     }
 
-    @Test func defaultVMWeekdaysAreRussianFromMonday() {
-        let vm = CalendarVM(service: StubCalendarService(results: []), now: { day(2026, 12, 15) })
-        let symbols = vm.grid.weekdaySymbols.map { $0.lowercased(with: AppLocale.current) }
+    @Test func russianVMWeekdaysFromMonday() {
+        let vm = CalendarVM(service: StubCalendarService(results: []), calendar: Self.russianCalendar, now: { day(2026, 12, 15) })
+        let symbols = vm.grid.weekdaySymbols.map { $0.lowercased(with: Locale(identifier: "ru_RU")) }
 
         #expect(symbols == ["пн", "вт", "ср", "чт", "пт", "сб", "вс"])
         // 1 декабря 2026 — вторник: сетка начинается с понедельника 30 ноября.
@@ -306,8 +306,15 @@ struct AppLocaleCalendarTests {
 
     /// `CalendarDayCell` строит VoiceOver-метку через этот хелпер.
     @Test func dayCellAccessibilityDateIsRussian() {
-        #expect(DayTitleFormatter.dayMonth(from: day(2026, 12, 3)) == "3 декабря")
+        #expect(DayTitleFormatter.dayMonth(from: day(2026, 12, 3), locale: Locale(identifier: "ru_RU")) == "3 декабря")
     }
+
+    /// Как AppCalendar, но с русской локалью — чтобы не зависеть от языка симулятора.
+    static let russianCalendar: Calendar = {
+        var calendar = AppCalendar.current
+        calendar.locale = Locale(identifier: "ru_RU")
+        return calendar
+    }()
 }
 
 // MARK: - LiveCalendarService

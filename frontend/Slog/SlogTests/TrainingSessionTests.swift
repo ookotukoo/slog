@@ -828,7 +828,7 @@ struct TemplatePickerVMTests {
 
         #expect(vm.state == .loaded([second, .push]))
         #expect(vm.exerciseName(for: Exercise.bench.id) == "Жим лёжа")
-        #expect(vm.exerciseName(for: 99) == "Упражнение №99")
+        #expect(vm.exerciseName(for: 99) == String(localized: "training.exercise.default_name", defaultValue: "\(99)"))
     }
 
     @Test func pickingTemplateStartsCreateSessionWithTemplateExercises() throws {
@@ -985,7 +985,7 @@ struct ManualRestTests {
         #expect(vm.startTime == nil)
         #expect(!vm.usesRestTimer)
         #expect(vm.showsDurationPicker)
-        #expect(vm.title == "Новая тренировка")
+        #expect(vm.title == String(localized: "training.active.title_new"))
     }
 
     @Test func pastDateSaveUsesPickerTimeAndDateFromInit() async throws {
@@ -1027,7 +1027,7 @@ struct TrainingCreateFlowTests {
             let session = try #require(flow.session)
             #expect(session.startTime == clock.now)
             #expect(session.usesRestTimer)
-            #expect(session.title == "Свободная тренировка")
+            #expect(session.title == String(localized: "training.active.title_free"))
         }
 
         // Из шаблона на сегодня.

@@ -199,13 +199,10 @@ struct TemplateNumberFormatTests {
         #expect(TemplateNumberFormat.parseInt("١٢") == nil)
     }
 
-    @Test func pluralizesExercisesCount() {
-        #expect(TemplatesFormat.exercisesCount(1) == "1 упражнение")
-        #expect(TemplatesFormat.exercisesCount(3) == "3 упражнения")
-        #expect(TemplatesFormat.exercisesCount(5) == "5 упражнений")
-        #expect(TemplatesFormat.exercisesCount(11) == "11 упражнений")
-        #expect(TemplatesFormat.exercisesCount(21) == "21 упражнение")
-        #expect(TemplatesFormat.exercisesCount(0) == "0 упражнений")
+    // Сами формы ru/en закреплены в LocalizationCatalogTests; здесь — что функция идёт в каталог.
+    @Test(arguments: [1, 3, 5, 11, 21, 0])
+    func pluralizesExercisesCount(count: Int) {
+        #expect(TemplatesFormat.exercisesCount(count) == String(localized: "templates.exercises_count", defaultValue: "\(count)"))
     }
 }
 

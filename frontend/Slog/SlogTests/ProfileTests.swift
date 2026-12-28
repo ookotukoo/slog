@@ -40,10 +40,9 @@ struct ProfileVMLoadTests {
         #expect(text.contains("1995"))
     }
 
-    /// Без явной локали VM берёт `AppLocale`, а не язык симулятора.
     @Test(arguments: [(12, "декабря"), (1, "января"), (5, "мая")])
-    func defaultBirthDateUsesRussianGenitiveMonth(month: Int, name: String) {
-        let vm = ProfileVM(service: StubProfileService())
+    func birthDateUsesRussianGenitiveMonth(month: Int, name: String) {
+        let vm = ProfileVM(service: StubProfileService(), locale: Locale(identifier: "ru_RU"))
         let birthDate = DateComponents(calendar: Calendar(identifier: .gregorian), year: 1990, month: month, day: 8).date!
         let profile = UserProfile(id: 1, name: "А", lastName: nil, weight: 80, height: 180, birthDate: birthDate, gender: .male)
 
@@ -175,7 +174,7 @@ struct ProfileVMEditTests {
 
         #expect(saved == false)
         #expect(vm.isEditing)
-        #expect(vm.error(for: .weight) == "Вес от 1 до 699 кг.")
+        #expect(vm.error(for: .weight) == String(localized: "auth.validation.weight.out_of_range", defaultValue: "\(1) \(699)"))
         #expect(await service.updates.isEmpty)
     }
 
@@ -207,7 +206,7 @@ struct ProfileValidationTests {
         var form = ProfileForm(profile: .profileFixture)
         form.name = "   "
 
-        #expect(form.error(for: .name, now: now) == "Введите имя.")
+        #expect(form.error(for: .name, now: now) == String(localized: "auth.validation.name.empty"))
         #expect(form.makeInput(now: now) == nil)
     }
 
@@ -234,7 +233,7 @@ struct ProfileValidationTests {
         var form = ProfileForm(profile: .profileFixture)
         form.birthDate = now.addingTimeInterval(86_400)
 
-        #expect(form.error(for: .birthDate, now: now) == "Дата рождения должна быть в прошлом.")
+        #expect(form.error(for: .birthDate, now: now) == String(localized: "auth.validation.birth_date.future"))
         #expect(form.makeInput(now: now) == nil)
     }
 
@@ -242,7 +241,7 @@ struct ProfileValidationTests {
         var form = ProfileForm(profile: .profileFixture)
         form.gender = .unknown("X")
 
-        #expect(form.error(for: .gender, now: now) == "Выберите пол.")
+        #expect(form.error(for: .gender, now: now) == String(localized: "auth.validation.gender.empty"))
         #expect(form.makeInput(now: now) == nil)
     }
 

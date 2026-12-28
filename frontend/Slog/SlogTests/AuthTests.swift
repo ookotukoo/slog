@@ -64,7 +64,7 @@ struct AuthSessionTests {
         #expect(session.state == .unauthenticated)
         #expect(session.currentUser == nil)
         #expect(session.lastError == .invalidCredentials)
-        #expect(session.lastError?.message == "Неверный логин или пароль.")
+        #expect(session.lastError?.message == String(localized: "auth.login.error.invalid_credentials"))
         #expect(await tokens.accessToken() == nil)
     }
 
@@ -397,7 +397,7 @@ struct CredentialsStepValidationTests {
         #expect(AuthValidator.Credentials.passwordError(String(repeating: "x", count: 255)) == nil)
         #expect(AuthValidator.Credentials.passwordError(String(repeating: "x", count: 256)) != nil)
         #expect(AuthValidator.Credentials.confirmationError(password: "a", confirmation: "a") == nil)
-        #expect(AuthValidator.Credentials.confirmationError(password: "a", confirmation: "b") == "Пароли не совпадают.")
+        #expect(AuthValidator.Credentials.confirmationError(password: "a", confirmation: "b") == String(localized: "auth.validation.confirmation.mismatch"))
         #expect(AuthValidator.Credentials.confirmationError(password: "a", confirmation: "") != nil)
     }
 
@@ -412,7 +412,7 @@ struct CredentialsStepValidationTests {
 
         await vm.submit()
 
-        #expect(vm.error(for: .confirmation) == "Пароли не совпадают.")
+        #expect(vm.error(for: .confirmation) == String(localized: "auth.validation.confirmation.mismatch"))
         #expect(vm.error(for: .login) == nil)
         #expect(vm.failureCount == 1)
         #expect(await service.signUpCredentials.isEmpty)
@@ -470,7 +470,7 @@ struct ProfileStepValidationTests {
 
         await vm.submit()
 
-        #expect(vm.error(for: .weight) == "Вес от 1 до 699 кг.")
+        #expect(vm.error(for: .weight) == String(localized: "auth.validation.weight.out_of_range", defaultValue: "\(1) \(699)"))
         #expect(vm.error(for: .name) == nil)
         #expect(vm.failureCount == 1)
         #expect(await service.createdProfiles.isEmpty)

@@ -31,14 +31,16 @@ struct TrafficLightLevelTests {
         #expect(TrafficLightLevel.from(ratio: AppConfig.acwrCautionUpperThreshold.nextDown) == .caution)
     }
 
-    @Test func everyLevelHasRussianTexts() {
+    @Test func everyLevelHasTexts() {
         for level in TrafficLightLevel.allCases {
             #expect(!level.title.isEmpty)
             #expect(!level.explanation.isEmpty)
             #expect(!level.recommendation.isEmpty)
         }
-        #expect(TrafficLightLevel.highRisk.title == "Высокий риск")
-        #expect(TrafficLightLevel.optimal.range(locale: Locale(identifier: "ru_RU")) == "от 0,8 до 1,3")
+        #expect(TrafficLightLevel.highRisk.title == String(localized: "traffic_light.level.high_risk"))
+        // Шаблон «от … до …» — из каталога по языку процесса, числа — по явной локали.
+        #expect(TrafficLightLevel.optimal.range(locale: Locale(identifier: "ru_RU"))
+                == String(localized: "traffic_light.range.between", defaultValue: "\("0,8") \("1,3")"))
         #expect(TrafficLightLevel.noData.range() == nil)
     }
 
@@ -130,7 +132,10 @@ struct TrafficLightServiceTests {
 struct TrafficLightVMTests {
 
     @Test func loadGivesLoaded() async {
-        let vm = TrafficLightVM(service: StubTrafficLightService([.success(TrafficLightData(ratio: 1.42))]))
+        let vm = TrafficLightVM(
+            service: StubTrafficLightService([.success(TrafficLightData(ratio: 1.42))]),
+            locale: Locale(identifier: "ru_RU")
+        )
 
         await vm.load()
 

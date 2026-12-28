@@ -135,10 +135,10 @@ struct PlateauDetectorTests {
     }
 
     @Test func bannerTextOnlyForDefiniteStatuses() {
-        #expect(TrendStatus.progress.bannerMessage?.hasPrefix("Прогресс!") == true)
-        #expect(TrendStatus.plateau.bannerMessage?.hasPrefix("Плато:") == true)
-        #expect(TrendStatus.stagnation.bannerMessage?.hasPrefix("Стагнация:") == true)
-        #expect(TrendStatus.regress.bannerMessage?.hasPrefix("Регресс:") == true)
+        #expect(TrendStatus.progress.bannerMessage == String(localized: "analytics.banner.progress"))
+        #expect(TrendStatus.plateau.bannerMessage == String(localized: "analytics.banner.plateau"))
+        #expect(TrendStatus.stagnation.bannerMessage == String(localized: "analytics.banner.stagnation"))
+        #expect(TrendStatus.regress.bannerMessage == String(localized: "analytics.banner.regress"))
         #expect(TrendStatus.insufficientData.bannerMessage == nil)
     }
 }
@@ -147,14 +147,22 @@ struct PlateauDetectorTests {
 
 struct AnalyticsFormatTests {
 
+    // Суффикс «%/нед» берётся из каталога по языку процесса, поэтому сравниваем с ключом;
+    // сам текст суффикса закреплён в LocalizationCatalogTests.
+    private let ru = Locale(identifier: "ru_RU")
+
+    private func pct(_ number: String) -> String {
+        String(localized: "analytics.trend.pct_per_week", defaultValue: "\(number)")
+    }
+
     @Test func trendSummaryUsesRussianDecimalAndSign() {
-        #expect(AnalyticsFormat.trendSummary(e1rmSlope: 0.8, loadSlope: 1.5) == "e1RM: +0,8%/нед, session_load: +1,5%/нед")
-        #expect(AnalyticsFormat.trendSummary(e1rmSlope: -0.84, loadSlope: nil) == "e1RM: -0,8%/нед, session_load: —")
+        #expect(AnalyticsFormat.trendSummary(e1rmSlope: 0.8, loadSlope: 1.5, locale: ru) == "e1RM: \(pct("+0,8")), session_load: \(pct("+1,5"))")
+        #expect(AnalyticsFormat.trendSummary(e1rmSlope: -0.84, loadSlope: nil, locale: ru) == "e1RM: \(pct("-0,8")), session_load: —")
     }
 
     @Test func roundedZeroHasNoSign() {
-        #expect(AnalyticsFormat.pctPerWeek(-0.04) == "0,0%/нед")
-        #expect(AnalyticsFormat.pctPerWeek(0.04) == "0,0%/нед")
+        #expect(AnalyticsFormat.pctPerWeek(-0.04, locale: ru) == pct("0,0"))
+        #expect(AnalyticsFormat.pctPerWeek(0.04, locale: ru) == pct("0,0"))
     }
 
     @Test func axisDayIsDayDotMonth() {

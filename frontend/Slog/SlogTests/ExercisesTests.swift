@@ -67,7 +67,7 @@ struct ExercisesVMLoadTests {
 
         #expect(vm.muscleGroups.map(\.name) == ["Грудь", "Ноги", "Спина", "Трицепс"])
         #expect(vm.typeName(for: 1) == "Базовое")
-        #expect(vm.typeName(for: 99) == "Тип №99")
+        #expect(vm.typeName(for: 99) == String(localized: "exercises.type.fallback", defaultValue: "\(99)"))
     }
 
     @Test func catalogFailureDoesNotBreakList() async {
@@ -257,7 +257,7 @@ struct ExercisesVMMutationTests {
         let error = await vm.update(.benchPress, with: ExerciseInput(name: "X", typeOfExerciseId: 1, muscleGroupInExercise: []))
 
         #expect(error == ExercisesVM.systemExerciseError)
-        #expect(error?.message == "Нельзя изменить системное упражнение")
+        #expect(error?.message == String(localized: "exercises.error.system_readonly"))
         #expect(await service.updated.isEmpty)
         #expect(vm.state == .loaded([.benchPress]))
     }
@@ -482,9 +482,9 @@ struct ExerciseFormVMTests {
         let form = ExerciseFormVM(mode: .create, parent: await loadedParent(), locale: Locale(identifier: "ru_RU"))
 
         #expect(form.validatedInput() == nil)
-        #expect(form.nameError == "Введите название")
-        #expect(form.typeError == "Выберите тип упражнения")
-        #expect(form.groupsError == "Выберите хотя бы одну группу мышц")
+        #expect(form.nameError == String(localized: "exercises.form.error.name_empty"))
+        #expect(form.typeError == String(localized: "exercises.form.error.type_missing"))
+        #expect(form.groupsError == String(localized: "exercises.form.error.groups_missing"))
     }
 
     @Test func nameLongerThan70IsRejected() async {
@@ -492,7 +492,7 @@ struct ExerciseFormVMTests {
         form.name = String(repeating: "я", count: 71)
 
         _ = form.validatedInput()
-        #expect(form.nameError == "Не больше 70 символов")
+        #expect(form.nameError == String(localized: "exercises.form.error.name_too_long", defaultValue: "\(70)"))
 
         form.name = String(repeating: "я", count: 70)
         _ = form.validatedInput()
@@ -522,7 +522,7 @@ struct ExerciseFormVMTests {
         form.setCoefficientText(text, for: .chest)
 
         #expect(form.validatedInput() == nil)
-        #expect(form.coefficientErrors[MuscleGroup.chest.id] == "Коэффициент должен быть больше 0 и не больше 1")
+        #expect(form.coefficientErrors[MuscleGroup.chest.id] == String(localized: "exercises.form.error.coefficient"))
     }
 
     @Test(arguments: [("1", 1.0), ("1,0", 1.0), ("1.0", 1.0), ("0,5", 0.5), ("0.25", 0.25), ("0,01", 0.01)])
@@ -542,7 +542,7 @@ struct ExerciseFormVMTests {
         form.setCoefficientText("1,01", for: .chest)
 
         #expect(!(await form.save()))
-        #expect(form.coefficientErrors[MuscleGroup.chest.id] == "Коэффициент должен быть больше 0 и не больше 1")
+        #expect(form.coefficientErrors[MuscleGroup.chest.id] == String(localized: "exercises.form.error.coefficient"))
         // Ошибка инлайн, а не алертом сервера.
         #expect(form.saveError == nil)
         #expect(await service.created.isEmpty)
@@ -583,7 +583,7 @@ struct ExerciseFormVMTests {
         #expect(form.name == "Жим лёжа")
         #expect(form.typeId == 1)
         #expect(form.coefficientTexts == [1: "1", 4: "0,5"])
-        #expect(form.title == "Редактирование")
+        #expect(form.title == String(localized: "exercises.form.title.edit"))
     }
 
     @Test func saveInCreateModeCallsCreate() async {
@@ -626,8 +626,8 @@ struct CoefficientFormatTests {
         #expect(CoefficientFormat.string(1000, locale: ru) == "1000")
     }
 
-    @Test func defaultLocaleIsRussian() {
-        #expect(CoefficientFormat.string(0.75) == "0,75")
+    @Test func defaultLocaleIsAppLocale() {
+        #expect(CoefficientFormat.string(0.75) == CoefficientFormat.string(0.75, locale: AppLocale.current))
     }
 
     @Test func parsesCommaAndDot() {
