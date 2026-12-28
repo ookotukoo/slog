@@ -38,9 +38,17 @@ private struct BodyFigureView: View {
             )
             let transform = CGAffineTransform(scaleX: scale, y: scale)
 
-            for part in BodyMapGeometry.silhouette {
+            for part in BodyMapGeometry.silhouette(for: side) {
                 context.fill(Path(BodyMapGeometry.path(for: part)).applying(transform), with: .color(Color(.systemGray5)))
             }
+            // Глаза и пальцы — не регионы: системные серые, контрастные к systemGray5 в обеих темах.
+            context.stroke(
+                Path(BodyMapGeometry.markLines(for: side)).applying(transform),
+                with: .color(Color(.systemGray3)),
+                // Толще — веко заливается целиком и глаз «светится» в тёмной теме.
+                style: StrokeStyle(lineWidth: 0.75, lineCap: .round, lineJoin: .round)
+            )
+            context.fill(Path(BodyMapGeometry.markFills(for: side)).applying(transform), with: .color(Color(.systemGray)))
             for shape in BodyMapGeometry.regions(for: side) {
                 let tint = summary.level(for: shape.region).tint
                 // Масштабируем сам контур, а не контекст, чтобы толщина обводки не зависела от размера фигуры.

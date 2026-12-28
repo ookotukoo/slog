@@ -121,7 +121,7 @@ struct BodyMapGeometryTests {
 
     @Test(arguments: BodyFigureSide.allCases)
     func regionsStayInsideSilhouette(side: BodyFigureSide) {
-        let silhouette = Self.silhouettePath()
+        let silhouette = Self.silhouettePath(side)
         for (index, shape) in BodyMapGeometry.regions(for: side).enumerated() {
             let outside = BodyMapGeometry.path(for: shape).subtracting(silhouette)
             #expect(Self.area(outside) < 0.01, "регион \(shape.region) #\(index) выходит за силуэт")
@@ -153,6 +153,44 @@ struct BodyMapGeometryTests {
             #expect(rounded.width >= original.width * 0.7, "\(shape.region) #\(index) слишком сузился")
             #expect(rounded.height >= original.height * 0.7, "\(shape.region) #\(index) слишком сузился")
         }
+    }
+
+    @Test func eyesAreOnlyOnFrontAndInsideHead() {
+        #expect(BodyMapGeometry.markLines(for: .back).isEmpty)
+        #expect(BodyMapGeometry.markFills(for: .back).isEmpty)
+
+        let head = CGPath(ellipseIn: BodyMapGeometry.head, transform: nil)
+        let eyeLines = BodyMapGeometry.markLines(for: .front)
+            .copy(strokingWithWidth: 0.6, lineCap: .round, lineJoin: .round, miterLimit: 1)
+            .intersection(CGPath(rect: BodyMapGeometry.head, transform: nil))
+        #expect(Self.area(eyeLines.subtracting(head)) < 0.01, "веки выходят за голову")
+        #expect(Self.area(BodyMapGeometry.markFills(for: .front).subtracting(head)) < 0.01, "радужки выходят за голову")
+
+        // Глаз ≈ 1/5 ширины головы, как у человека, а не мультяшный.
+        let leftHalf = CGRect(x: 0, y: 0, width: BodyMapGeometry.canvasSize.width / 2, height: BodyMapGeometry.head.maxY)
+        let eyeWidth = eyeLines.intersection(CGPath(rect: leftHalf, transform: nil)).boundingBoxOfPath.width
+        #expect(eyeWidth > BodyMapGeometry.head.width * 0.15)
+        #expect(eyeWidth < BodyMapGeometry.head.width * 0.3)
+    }
+
+    @Test(arguments: BodyFigureSide.allCases)
+    func marksStayInsideSilhouetteAndOffRegions(side: BodyFigureSide) {
+        let silhouette = Self.silhouettePath(side)
+        let lines = BodyMapGeometry.markLines(for: side)
+            .copy(strokingWithWidth: 0.6, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        let marks = lines.union(BodyMapGeometry.markFills(for: side))
+        #expect(Self.area(marks.subtracting(silhouette)) < 0.01)
+        for shape in BodyMapGeometry.regions(for: side) {
+            #expect(Self.area(marks.intersection(BodyMapGeometry.path(for: shape))) < 0.01, "деталь накрывает \(shape.region)")
+        }
+    }
+
+    /// Спереди стопа с пальцами шире и длиннее пятки сзади — по этому и читается сторона.
+    @Test func frontFeetAreWiderThanBackHeels() {
+        let front = Self.feetBox(.front)
+        let back = Self.feetBox(.back)
+        #expect(front.width >= back.width + 4)
+        #expect(front.maxY > back.maxY)
     }
 
     @Test func roundedPolygonCutsCornersByRadius() {
@@ -190,8 +228,15 @@ struct BodyMapGeometryTests {
         return path
     }
 
-    private static func silhouettePath() -> CGPath {
-        BodyMapGeometry.silhouette.reduce(CGMutablePath() as CGPath) { result, part in
+    /// Стопы — последние две детали силуэта стороны.
+    private static func feetBox(_ side: BodyFigureSide) -> CGRect {
+        BodyMapGeometry.silhouette(for: side).suffix(2)
+            .map { BodyMapGeometry.path(for: $0).boundingBoxOfPath }
+            .reduce(CGRect.null) { $0.union($1) }
+    }
+
+    private static func silhouettePath(_ side: BodyFigureSide) -> CGPath {
+        BodyMapGeometry.silhouette(for: side).reduce(CGMutablePath() as CGPath) { result, part in
             result.union(BodyMapGeometry.path(for: part))
         }
     }

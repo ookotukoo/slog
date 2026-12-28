@@ -39,7 +39,18 @@ enum BodyMapGeometry {
         }
     }
 
-    static let silhouette: [BodySilhouettePart] = {
+    static let head = CGRect(x: 40.5, y: 0, width: 19, height: 24)
+
+    /// Силуэт фигуры: общий корпус плюс стопы, которые у front и back разные.
+    static func silhouette(for side: BodyFigureSide) -> [BodySilhouettePart] {
+        let foot = switch side {
+        case .front: frontFoot
+        case .back: backFoot
+        }
+        return commonSilhouette + [.outline(foot), .outline(mirrored(foot))]
+    }
+
+    private static let commonSilhouette: [BodySilhouettePart] = {
         let torso: [CGPoint] = [
             p(32, 34), p(44, 28), p(56, 28), p(68, 34), p(71, 46),
             p(68, 104), p(64, 114), p(36, 114), p(32, 104), p(29, 46)
@@ -54,13 +65,11 @@ enum BodyMapGeometry {
             // Бедро
             [p(31, 120), p(32, 104), p(49.5, 108), p(48, 160), p(36, 160)],
             // Голень
-            [p(36, 158), p(48, 158), p(46, 198), p(39, 198)],
-            // Стопа
-            [p(37, 196), p(47, 196), p(48, 205), p(34, 205)]
+            [p(36, 158), p(48, 158), p(46, 198), p(39, 198)]
         ]
         let leftHand = CGRect(x: 7, y: 122, width: 9, height: 14)
         return [
-            .ellipse(CGRect(x: 40.5, y: 0, width: 19, height: 24)),
+            .ellipse(head),
             .outline([p(45, 20), p(55, 20), p(55, 30), p(45, 30)]),
             .outline(torso),
             .ellipse(leftHand),
@@ -69,6 +78,69 @@ enum BodyMapGeometry {
             + leftLimbs.map { .outline($0) }
             + leftLimbs.map { .outline(mirrored($0)) }
     }()
+
+    // MARK: - Опознавательные детали (перед / спина)
+
+    /// Спереди носки развёрнуты к зрителю: стопа шире книзу, большой палец — с внутренней стороны.
+    private static let frontFoot = [
+        p(38, 194), p(46.5, 194), p(48, 199), p(49, 204), p(47.8, 206.6),
+        p(41, 207.2), p(34.6, 206.6), p(33.6, 204.6), p(36, 200)
+    ]
+    /// Сзади видна только пятка: уже и короче, низ — полукруг.
+    private static let backFoot = [
+        p(39, 193), p(46, 193), p(47, 198.5), p(45.8, 203.4), p(42.5, 205),
+        p(39.2, 203.4), p(38, 198.5)
+    ]
+
+    /// Миндалевидный глаз (левый для зрителя) ≈ 1/5 ширины головы: верхнее веко выпуклее нижнего.
+    private static let eyeCenter = p(45.7, 11.6)
+    private static let eyeHalfWidth: CGFloat = 1.9
+
+    private static func eyelids(center: CGPoint) -> CGPath {
+        let path = CGMutablePath()
+        let inner = p(center.x - eyeHalfWidth, center.y)
+        let outer = p(center.x + eyeHalfWidth, center.y)
+        path.move(to: inner)
+        path.addQuadCurve(to: outer, control: p(center.x, center.y - 1.7))
+        path.addQuadCurve(to: inner, control: p(center.x, center.y + 1.1))
+        path.closeSubpath()
+        return path
+    }
+
+    private static var eyeCenters: [CGPoint] {
+        [eyeCenter, p(canvasSize.width - eyeCenter.x, eyeCenter.y)]
+    }
+
+    /// Контуры, которые обводятся линией: веки и граница большого пальца на front. У back деталей нет — пятку отличает форма.
+    static func markLines(for side: BodyFigureSide) -> CGPath {
+        let path = CGMutablePath()
+        guard side == .front else { return path }
+        for center in eyeCenters {
+            path.addPath(eyelids(center: center))
+        }
+        for toes in [toeLines, toeLines.map(mirrored)] {
+            for line in toes {
+                path.addLines(between: line)
+            }
+        }
+        return path
+    }
+
+    /// Заливаемые детали: радужки, обрезанные веками, как у настоящего глаза.
+    static func markFills(for side: BodyFigureSide) -> CGPath {
+        let path = CGMutablePath()
+        guard side == .front else { return path }
+        for center in eyeCenters {
+            let iris = CGPath(ellipseIn: CGRect(x: center.x - 0.75, y: center.y - 0.9, width: 1.5, height: 1.5), transform: nil)
+            path.addPath(iris.intersection(eyelids(center: center)))
+        }
+        return path
+    }
+
+    /// Одна короткая насечка у переднего края отделяет большой палец; две и больше на этом масштабе читаются как когти.
+    private static let toeLines: [[CGPoint]] = [
+        [p(45, 204.4), p(45.2, 206.4)]
+    ]
 
     static func regions(for side: BodyFigureSide) -> [BodyRegionShape] {
         switch side {
