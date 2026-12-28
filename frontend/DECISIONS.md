@@ -813,13 +813,47 @@
   корректно. Не чинили.
 - Следующая: Final-3.1 — переключение AppLocale.current на Locale.current.
 
+## 2026-12-28 — Final-3.1 (AppLocale → Locale.current)
+
+- AppLocale.current = Locale.current. Комментарий обновлён:
+  мультиязычность работает через Localizable.xcstrings (ru, en).
+  AppCalendar берёт локаль из AppLocale.current, firstWeekday —
+  из локали (ru: 2/понедельник, en: 1/воскресенье).
+- Продакшен-код больше не менялся.
+- Тесты: 609 passed / 0 failed в обоих прогонах — ru-симулятор
+  и -testLanguage en -testRegion en_US. Было 597, +12 (включая
+  новый LocalizationCatalogTests.swift, +21 тест; часть старых
+  строковых тестов переведена на String(localized:bundle:locale:)).
+- Правки только в SlogTests/ (без инъекций в VM — параметры
+  locale:/calendar: там уже были):
+  * явная локаль ru_RU: CalendarTests, DayDetailTests, ProfileTests,
+    TrafficLightTests, AnalyticsTests;
+  * сравнение с AppLocale.current: WeightFormatTests, ExercisesTests,
+    DayDetailTests, CalendarTests (identifier == "ru_RU" заменено);
+  * сравнение со String(localized:) / String(localized:bundle:locale:):
+    AuthTests, ProfileTests, ExercisesTests, TrainingSessionTests,
+    AnalyticsTests, TrafficLightTests, TemplatesTests, DayDetailTests.
+- Отступление от плана: String(localized:locale:) не выбирает язык
+  строки (локаль влияет только на плюралы). ru/en значения в
+  LocalizationCatalogTests берутся из бандлов ru.lproj / en.lproj
+  через String(localized:bundle:locale:).
+- Не тронуто: Localizable.xcstrings, pbxproj, JSONCoding.swift,
+  App/SlogApp.swift, Core/Networking, Core/Storage, Core/Models.
+- Slog.xcscheme и AppConfig.swift (IP .104) изменены до задачи,
+  агентом не трогались. Схему проверить перед коммитом.
+- Техдолг (Post-MVP): глобальные упражнения (is_global) и группы
+  мышц приходят с бэкенда на русском (name) — в en-версии остаются
+  русскими. Решение: бэкенд отдаёт en-версию или клиент маппит
+  известные глобальные. Сортировка/фильтр по группам мышц — та же
+  причина. После интерактивной карты тела.
+
 ## Текущая точка (обновлять после каждой задачи)
 
 - **Выполнено и запушено:** Task 0–15, 11.1, 12.0, 12.1, Final-1,
-  Final-2, Final-3.
-- **Следующая задача:** Final-3.1 (переключение AppLocale на
-  Locale.current), затем Final-4 (интерактивная карта тела —
-  обсудить отдельно).
+  Final-2, Final-3, Final-3.1.
+- **Следующая задача:** Final-4 (интерактивная карта тела) —
+  обсудить отдельно. Затем — техдолг Post-MVP (локализация
+  глобальных упражнений/групп мышц с бэкенда).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.
