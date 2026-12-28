@@ -43,11 +43,21 @@ private struct HeatmapContentView: View {
         case .error(let error):
             ErrorView(error: error) { Task { await vm.retry() } }
         case .empty:
-            EmptyStateView(
-                systemImage: "figure.arms.open",
-                title: String(localized: "heatmap.empty.title"),
-                subtitle: String(localized: "heatmap.empty.subtitle")
-            )
+            ScrollView {
+                VStack(spacing: Theme.Spacing.m) {
+                    BodyMapView(summary: .empty)
+                    VStack(spacing: Theme.Spacing.xs) {
+                        Text(String(localized: "heatmap.empty.title"))
+                            .font(Theme.Font.title)
+                            .foregroundStyle(Theme.Palette.primary)
+                        Text(String(localized: "heatmap.empty.subtitle"))
+                            .font(Theme.Font.body)
+                            .foregroundStyle(Theme.Palette.secondary)
+                    }
+                    .multilineTextAlignment(.center)
+                }
+                .padding(Theme.Spacing.m)
+            }
             .refreshable { await vm.refresh() }
         case .loaded(let groups):
             ScrollView {
@@ -55,6 +65,7 @@ private struct HeatmapContentView: View {
                     Text("heatmap.period")
                         .font(Theme.Font.body)
                         .foregroundStyle(Theme.Palette.secondary)
+                    BodyMapView(summary: BodyMapSummary(groups: groups))
                     LazyVGrid(
                         columns: [GridItem(.adaptive(minimum: minCardWidth), spacing: Theme.Spacing.s)],
                         spacing: Theme.Spacing.s
