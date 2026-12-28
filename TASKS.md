@@ -4186,6 +4186,59 @@ Back (вид сзади):
 Changelog по §8 AGENTS.md: файлы, тесты, как подобраны координаты (кратко), скриншот схемы в симуляторе (front+back) — приложи или опиши, как выглядит, чтобы человек мог проверить. Отдельной строкой: подтверждение, что Core/Models, HeatmapService, AppConfig, pbxproj не тронуты.
 ```
 
+## Final-4.1 — plain text, новая сессия
+
+**Промпт:**
+```
+Прочитай AGENTS.md, frontend/DECISIONS.md. Не читай backend.
+
+Мини-задача Final-4.1: сглаживание силуэта и регионов на карте тела (Final-4) + VoiceOver-строки в Localizable.xcstrings. Разрешено менять:
+- frontend/Slog/Slog/Features/Heatmap/ (BodyMapGeometry.swift, BodyMapView.swift, при необходимости BodyMapSummary.swift)
+- frontend/Slog/Slog/Resources/Localizable.xcstrings (добавить 2 ключа)
+- frontend/Slog/SlogTests/BodyMapTests.swift (если тесты геометрии нужно поправить)
+
+Не трогать Core/Models, HeatmapService, AppConfig, pbxproj, Core/Networking, Core/Storage, App/SlogApp.swift, другие Features.
+
+1. Сглаживание регионов (rounded polygon).
+Сейчас регионы — многоугольники с прямыми углами. Скругли углы у каждого региона: в каждой вершине отступить по двум рёбрам на радиус r (например, 4–6 единиц холста, ~7–10 pt на экране), соединить квадратичной кривой через вершину (addQuadCurve). Форма региона не меняется, углы становятся мягкими. Применить ко всем 18 регионам на обеих фигурах (front/back). Радиус подбери так, чтобы на SE 3 и на iPhone 13 Pro углы читались как скруглённые, но регион не «съедался» до исчезновения.
+
+2. Сглаживание силуэта.
+Базовый силуэт (торс, плечи, руки, бёдра, голени) сейчас тоже из прямых. Замени прямые на кривые: торс — скруглённый прямоугольник/овал, плечи — дуги, руки и ноги — вытянутые скруглённые формы (addRoundedRect или кривые Безье). Голова уже овал. Цель — силуэт читается как человек, без резких углов. Не меняй расположение регионов и их относительные позиции — только форму контуров.
+
+3. Проверка геометрии.
+Тесты BodyMapTests (регионы внутри силуэта, зазор между регионами не меньше 0.9 единицы холста) должны остаться зелёными. Скругление уменьшает регион, поэтому зазор не должен уменьшиться. Если тест на зазор стал падать — поправь порог осознанно (не ломай инвариант «регионы не перекрываются»), опиши в changelog.
+
+4. VoiceOver-строки — финализировать ключи в Localizable.xcstrings.
+Xcode при сборке Final-4 уже авто-экстрактил два ключа:
+- heatmap.body_map.a11y.label (ru: "Схема нагрузки по мышцам за 7 дней", state: new)
+- heatmap.body_map.a11y.value (ru: "Затронуто групп: %1$lld из %2$lld", state: new)
+En-значений нет. Заверши:
+- для обоих ключей добавь en-значения:
+  - label: "Muscle load map for the last 7 days"
+  - value: "Groups engaged: %1$lld of %2$lld"
+- state: "new" → "translated" (для ru и en);
+- extractionState: "extracted_with_value" оставь — это нормально;
+- если в коде BodyMapView строки VoiceOver ещё не используют эти ключи (захардкожены) — замени на String(localized: "heatmap.body_map.a11y.label") и String(localized: "heatmap.body_map.a11y.value", defaultValue: ...) с двумя аргументами. Если уже используют — не трогай, просто проверь соответствие плейсхолдеров;
+- дубликатов ключей не оставляй, если есть — удали лишние.
+Имена ключей heatmap.body_map.a11y.* (с подчёркиванием body_map, не bodymap) — оставь как есть, менять не нужно.
+
+5. Рендер для проверки.
+Как в Final-4, отрендери схему в PNG (по коду, не скриншотом) с тестовыми уровнями: /tmp/slog_bodymap/bodymap_light.png, bodymap_dark.png, bodymap_se.png. Приложи пути в changelog, чтобы человек мог посмотреть до сборки в симуляторе.
+
+6. Тесты.
+Добавь/поправь тесты: скругление не ломает инварианты (регионы внутри силуэта, зазор), VoiceOver-строки используют ключи (если есть тест на label/value — поправь на String(localized:)). Существующие тесты BodyMapTests и HeatmapTests должны остаться зелёными.
+
+Чего не делать:
+- Не менять расположение регионов (какая группа где) — только форму контуров.
+- Не менять цвета, пороги, сортировку таблицы.
+- Не добавлять кнопку «Свернуть/развернуть», подписи на схеме.
+- Не добавлять зависимости.
+- Не трогать pbxproj, Core/Models, HeatmapService, AppConfig.
+
+Проверка: cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog -destination 'platform=iOS Simulator,name=iPhone 17' -quiet build exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog: файлы, радиус скругления, что изменилось в силуэте, пути к PNG-рендерам, результат тестов. Подтверди, что Localizable.xcstrings обновлён (2 ключа), pbxproj/Core/Models/HeatmapService/AppConfig не тронуты.
+```
 ---
 
 ## [Post-MVP] Интерактивная карта тела
