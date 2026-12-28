@@ -44,11 +44,11 @@ enum TrafficLightLevel: Equatable, CaseIterable {
 
     var title: String {
         switch self {
-        case .undertrained: "Недостаточно нагрузки"
-        case .optimal: "Оптимально"
-        case .caution: "Осторожно"
-        case .highRisk: "Высокий риск"
-        case .noData: "Недостаточно данных"
+        case .undertrained: String(localized: "traffic_light.level.undertrained")
+        case .optimal: String(localized: "traffic_light.level.optimal")
+        case .caution: String(localized: "traffic_light.level.caution")
+        case .highRisk: String(localized: "traffic_light.level.high_risk")
+        case .noData: String(localized: "traffic_light.level.no_data")
         }
     }
 
@@ -58,10 +58,10 @@ enum TrafficLightLevel: Equatable, CaseIterable {
         let optimalUpper = TrafficLightFormat.ratio(AppConfig.acwrOptimalUpperThreshold, locale: locale)
         let cautionUpper = TrafficLightFormat.ratio(AppConfig.acwrCautionUpperThreshold, locale: locale)
         switch self {
-        case .undertrained: return "меньше \(low)"
-        case .optimal: return "от \(low) до \(optimalUpper)"
-        case .caution: return "от \(optimalUpper) до \(cautionUpper)"
-        case .highRisk: return "\(cautionUpper) и выше"
+        case .undertrained: return String(localized: "traffic_light.range.below", defaultValue: "\(low)")
+        case .optimal: return String(localized: "traffic_light.range.between", defaultValue: "\(low) \(optimalUpper)")
+        case .caution: return String(localized: "traffic_light.range.between", defaultValue: "\(optimalUpper) \(cautionUpper)")
+        case .highRisk: return String(localized: "traffic_light.range.above", defaultValue: "\(cautionUpper)")
         case .noData: return nil
         }
     }
@@ -69,30 +69,30 @@ enum TrafficLightLevel: Equatable, CaseIterable {
     var explanation: String {
         switch self {
         case .undertrained:
-            "Последняя неделя заметно легче привычной. Организм теряет адаптацию, и резкий возврат к прежнему объёму повышает риск травмы."
+            String(localized: "traffic_light.explanation.undertrained")
         case .optimal:
-            "Нагрузка за неделю соответствует привычной. Это зона наименьшего риска травмы."
+            String(localized: "traffic_light.explanation.optimal")
         case .caution:
-            "Нагрузка за неделю заметно выше привычной. Риск травмы начинает расти."
+            String(localized: "traffic_light.explanation.caution")
         case .highRisk:
-            "Нагрузка за неделю резко выросла относительно привычной. Риск травмы высокий."
+            String(localized: "traffic_light.explanation.high_risk")
         case .noData:
-            "Нет тренировок за последние 4 недели — отношение не считается."
+            String(localized: "traffic_light.explanation.no_data")
         }
     }
 
     var recommendation: String {
         switch self {
         case .undertrained:
-            "Добавляйте объём постепенно — примерно на 10–15% в неделю, без резких скачков."
+            String(localized: "traffic_light.recommendation.undertrained")
         case .optimal:
-            "Продолжайте в том же духе и повышайте нагрузку плавно."
+            String(localized: "traffic_light.recommendation.optimal")
         case .caution:
-            "Не наращивайте объём на этой неделе, следите за самочувствием и восстановлением."
+            String(localized: "traffic_light.recommendation.caution")
         case .highRisk:
-            "Снизьте нагрузку на ближайших тренировках примерно на 20–30%: меньше подходов или меньший вес."
+            String(localized: "traffic_light.recommendation.high_risk")
         case .noData:
-            "Записывайте тренировки — оценка появится, когда накопится история."
+            String(localized: "traffic_light.recommendation.no_data")
         }
     }
 }

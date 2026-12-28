@@ -23,10 +23,10 @@ enum HeatmapColorLevel: Equatable, CaseIterable {
 
     var title: String {
         switch self {
-        case .minimal: "Минимальная"
-        case .light: "Лёгкая"
-        case .medium: "Средняя"
-        case .high: "Высокая"
+        case .minimal: String(localized: "heatmap.level.minimal")
+        case .light: String(localized: "heatmap.level.light")
+        case .medium: String(localized: "heatmap.level.medium")
+        case .high: String(localized: "heatmap.level.high")
         }
     }
 

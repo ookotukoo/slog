@@ -15,8 +15,8 @@ struct TrainingDetailView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "calendar.load_failed.title"),
+                    subtitle: String(localized: "calendar.load_failed.subtitle")
                 )
             } else {
                 LoadingView()
@@ -40,29 +40,31 @@ private struct TrainingDetailContentView: View {
                 TrainingReadView(vm: vm, training: training)
             } else {
                 // Тренировка исчезла после refresh (удалена с другого устройства).
-                EmptyStateView(systemImage: "questionmark.circle", title: "Тренировка не найдена")
+                EmptyStateView(systemImage: "questionmark.circle", title: String(localized: "calendar.training_detail.not_found"))
             }
         }
-        .navigationTitle(vm.isEditing ? "Редактирование" : "Тренировка")
+        .navigationTitle(vm.isEditing
+            ? String(localized: "calendar.training_detail.title_editing")
+            : String(localized: "calendar.training_detail.title"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(vm.isEditing)
         .errorAlert(Bindable(vm.day).deleteError)
-        .alert("Удалить тренировку?", isPresented: $vm.isDeleteAlertPresented) {
-            Button("Удалить", role: .destructive) {
+        .alert("calendar.training_detail.delete_alert.title", isPresented: $vm.isDeleteAlertPresented) {
+            Button("calendar.training_detail.delete_alert.confirm", role: .destructive) {
                 Task { await vm.confirmDelete() }
             }
-            Button("Отмена", role: .cancel) {}
+            Button("calendar.training_detail.delete_alert.cancel", role: .cancel) {}
         } message: {
-            Text("Тренировка будет удалена без возможности восстановления.")
+            Text("calendar.training_detail.delete_alert.message")
         }
-        .alert("Отменить изменения?", isPresented: $vm.isDiscardAlertPresented) {
-            Button("Продолжить редактирование", role: .cancel) {}
-            Button("Выйти без сохранения", role: .destructive) {
+        .alert("calendar.training_detail.discard_alert.title", isPresented: $vm.isDiscardAlertPresented) {
+            Button("calendar.training_detail.discard_alert.continue", role: .cancel) {}
+            Button("calendar.training_detail.discard_alert.discard", role: .destructive) {
                 HapticEngine.warning()
                 vm.discardChanges()
             }
         } message: {
-            Text("Внесённые изменения не сохранятся.")
+            Text("calendar.training_detail.discard_alert.message")
         }
     }
 }
@@ -76,11 +78,11 @@ private struct TrainingReadView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("Длительность", value: TrainingFormat.duration(seconds: training.time))
+                LabeledContent("calendar.training_detail.duration", value: TrainingFormat.duration(seconds: training.time))
                 TrainingMetricsView(training: training)
                     .padding(.vertical, Theme.Spacing.xxs)
-                LabeledContent("Макс. вес", value: TrainingFormat.weight(training.maxWeight))
-                LabeledContent("Нагрузка сессии", value: "\(training.sessionLoad)")
+                LabeledContent("calendar.training_detail.max_weight", value: TrainingFormat.weight(training.maxWeight))
+                LabeledContent("calendar.training_detail.session_load", value: "\(training.sessionLoad)")
             } header: {
                 Text(vm.day.title)
             }
@@ -90,7 +92,7 @@ private struct TrainingReadView: View {
             }
 
             if let comment = vm.comment {
-                Section("Комментарий") {
+                Section("calendar.training_detail.comment") {
                     Text(comment)
                 }
             }
@@ -98,7 +100,7 @@ private struct TrainingReadView: View {
         .listStyle(.insetGrouped)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Редактировать") { vm.startEditing() }
+                Button("calendar.training_detail.edit_button") { vm.startEditing() }
                     .disabled(vm.day.isDeleting)
             }
         }
@@ -108,7 +110,7 @@ private struct TrainingReadView: View {
         Section {
             ForEach(Array(exercise.sets.sorted { $0.approachNumber < $1.approachNumber }.enumerated()), id: \.offset) { offset, set in
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Подход \(offset + 1)")
+                    Text(String(localized: "calendar.training_detail.set_number", defaultValue: "\(offset + 1)"))
                         .foregroundStyle(Theme.Palette.secondary)
                     Spacer()
                     VStack(alignment: .trailing, spacing: Theme.Spacing.xxs) {
@@ -116,7 +118,7 @@ private struct TrainingReadView: View {
                             .font(Theme.Font.body.monospacedDigit())
                             .foregroundStyle(Theme.Palette.primary)
                         if set.rest > 0 {
-                            Text("Отдых \(TrainingSessionFormat.clock(seconds: set.rest))")
+                            Text(String(localized: "calendar.training_detail.rest", defaultValue: "\(TrainingSessionFormat.clock(seconds: set.rest))"))
                                 .font(Theme.Font.caption.monospacedDigit())
                                 .foregroundStyle(Theme.Palette.secondary)
                         }
@@ -128,7 +130,7 @@ private struct TrainingReadView: View {
             Text(vm.exerciseName(for: exercise.exerciseId))
         } footer: {
             if let total = exercise.totalWeightExercise {
-                Text("Тоннаж: \(TrainingFormat.weight(total))")
+                Text(String(localized: "calendar.training_detail.exercise_tonnage", defaultValue: "\(TrainingFormat.weight(total))"))
             }
         }
     }
@@ -165,7 +167,7 @@ private struct TrainingEditForm: View {
         .toolbar { toolbar }
         .sheet(isPresented: $isPickerPresented) {
             ExercisePickerView(
-                title: "Добавить упражнение",
+                title: String(localized: "calendar.training_detail.add_exercise"),
                 excludedExerciseIds: Set(editor.exercises.map(\.id)),
                 onSelect: { exercise in
                     editor.addExercise(exercise)
@@ -179,13 +181,13 @@ private struct TrainingEditForm: View {
     /// Локальный пересчёт на лету (§5.6); после сохранения экран покажет значения из ответа сервера.
     private var summarySection: some View {
         Section {
-            LabeledContent("Тоннаж", value: TrainingSessionFormat.weight(editor.totalWeight))
-            LabeledContent("Подходы", value: "\(editor.setsCount)")
+            LabeledContent("calendar.training_detail.tonnage", value: TrainingSessionFormat.weight(editor.totalWeight))
+            LabeledContent("calendar.training_detail.sets", value: "\(editor.setsCount)")
             if !editor.hasCountedSets {
-                InlineFieldError(message: "Добавьте хотя бы один подход")
+                InlineFieldError(message: String(localized: "calendar.training_detail.error.no_sets"))
             }
             if editor.hasInvalidRest {
-                InlineFieldError(message: "Отдых в каждом подходе — не меньше 1 секунды")
+                InlineFieldError(message: String(localized: "calendar.training_detail.error.invalid_rest"))
             }
         } header: {
             Text(vm.day.title)
@@ -200,7 +202,7 @@ private struct TrainingEditForm: View {
                 vm.requestDelete()
             } label: {
                 HStack {
-                    Label("Удалить тренировку", systemImage: "trash")
+                    Label("calendar.training_detail.delete_button", systemImage: "trash")
                     Spacer()
                     if vm.day.isDeleting {
                         ProgressView()
@@ -220,11 +222,11 @@ private struct TrainingEditForm: View {
                 clearFocus()
                 vm.requestExitEditing()
             } label: {
-                Label("Назад", systemImage: "chevron.left")
+                Label("calendar.training_detail.back", systemImage: "chevron.left")
                     .labelStyle(.titleAndIcon)
             }
             .disabled(editor.isSaving)
-            .accessibilityLabel("Вернуться назад")
+            .accessibilityLabel("calendar.training_detail.back.accessibility")
         }
         ToolbarItem(placement: .topBarTrailing) {
             if editor.isSaving {
@@ -236,12 +238,12 @@ private struct TrainingEditForm: View {
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
                 .disabled(!vm.canSave || vm.day.isDeleting)
-                .accessibilityLabel("Сохранить")
+                .accessibilityLabel("calendar.training_detail.save.accessibility")
             }
         }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
-            Button("Готово") { clearFocus() }
+            Button("calendar.training_detail.keyboard_done") { clearFocus() }
         }
     }
 

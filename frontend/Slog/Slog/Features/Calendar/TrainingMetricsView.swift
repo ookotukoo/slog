@@ -9,11 +9,11 @@ struct TrainingMetricsView: View {
             HStack(alignment: .top, spacing: Theme.Spacing.s) { metrics }
             Grid(alignment: .leading, horizontalSpacing: Theme.Spacing.m, verticalSpacing: Theme.Spacing.xs) {
                 GridRow {
-                    metric("Тоннаж", TrainingFormat.weight(training.totalWeight))
-                    metric("Подходы", "\(training.setsCount)")
+                    metric(String(localized: "calendar.metrics.tonnage"), TrainingFormat.weight(training.totalWeight))
+                    metric(String(localized: "calendar.metrics.sets"), "\(training.setsCount)")
                 }
                 GridRow {
-                    metric("Повторения", "\(training.totalReps)")
+                    metric(String(localized: "calendar.metrics.reps"), "\(training.totalReps)")
                     metric("sRPE", "\(training.sRPE)")
                 }
             }
@@ -22,9 +22,9 @@ struct TrainingMetricsView: View {
 
     @ViewBuilder
     private var metrics: some View {
-        metric("Тоннаж", TrainingFormat.weight(training.totalWeight))
-        metric("Подходы", "\(training.setsCount)")
-        metric("Повторения", "\(training.totalReps)")
+        metric(String(localized: "calendar.metrics.tonnage"), TrainingFormat.weight(training.totalWeight))
+        metric(String(localized: "calendar.metrics.sets"), "\(training.setsCount)")
+        metric(String(localized: "calendar.metrics.reps"), "\(training.totalReps)")
         metric("sRPE", "\(training.sRPE)")
     }
 
@@ -39,6 +39,6 @@ struct TrainingMetricsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(value)")
+        .accessibilityLabel(String(localized: "calendar.metrics.accessibility", defaultValue: "\(title) \(value)"))
     }
 }

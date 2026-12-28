@@ -40,7 +40,7 @@ struct ActiveTrainingView: View {
             .animation(.easeInOut(duration: 0.2), value: focusedField == nil)
             .sheet(isPresented: $isPickerPresented) {
                 ExercisePickerView(
-                    title: "Добавить упражнение",
+                    title: String(localized: "training.exercise.add"),
                     excludedExerciseIds: Set(vm.exercises.map(\.id)),
                     onSelect: { exercise in
                         vm.addExercise(exercise)
@@ -53,14 +53,14 @@ struct ActiveTrainingView: View {
                     isSaveSheetPresented = false
                 }
             }
-            .alert("Удалить тренировку?", isPresented: $isDiscardAlertPresented) {
-                Button("Отмена", role: .cancel) {}
-                Button("Удалить", role: .destructive) {
+            .alert("training.discard_alert.title", isPresented: $isDiscardAlertPresented) {
+                Button("training.common.cancel", role: .cancel) {}
+                Button("training.common.delete", role: .destructive) {
                     HapticEngine.warning()
                     onDiscard()
                 }
             } message: {
-                Text("Данные будут потеряны")
+                Text("training.discard_alert.message")
             }
     }
 
@@ -113,16 +113,16 @@ struct ActiveTrainingView: View {
                     .foregroundStyle(Theme.Palette.secondary)
                     .accessibilityHidden(true)
                 VStack(spacing: Theme.Spacing.xs) {
-                    Text("Добавьте упражнение")
+                    Text("training.active.empty.title")
                         .font(Theme.Font.title)
-                    Text("Выберите упражнение и записывайте подходы")
+                    Text("training.active.empty.subtitle")
                         .foregroundStyle(Theme.Palette.secondary)
                 }
                 .multilineTextAlignment(.center)
                 Button {
                     isPickerPresented = true
                 } label: {
-                    Text("Добавить упражнение")
+                    Text("training.exercise.add")
                         .font(Theme.Font.headline)
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 }
@@ -139,13 +139,13 @@ struct ActiveTrainingView: View {
 
     private var summaryBar: some View {
         HStack(spacing: Theme.Spacing.s) {
-            summaryItem(title: "Тоннаж", value: TrainingSessionFormat.weight(vm.totalWeight))
+            summaryItem(title: "training.summary.tonnage", value: TrainingSessionFormat.weight(vm.totalWeight))
             Divider().frame(height: 32)
-            summaryItem(title: "Подходы", value: "\(vm.setsCount)")
+            summaryItem(title: "training.summary.sets", value: "\(vm.setsCount)")
             Divider().frame(height: 32)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 summaryItem(
-                    title: "Время",
+                    title: "training.summary.time",
                     value: vm.elapsedSeconds(at: context.date).map(TrainingSessionFormat.clock(seconds:)) ?? "—"
                 )
             }
@@ -156,7 +156,7 @@ struct ActiveTrainingView: View {
         .background(.bar)
     }
 
-    private func summaryItem(title: String, value: String) -> some View {
+    private func summaryItem(title: LocalizedStringKey, value: String) -> some View {
         VStack(spacing: Theme.Spacing.xxs) {
             Text(value)
                 .font(Theme.Font.headline.monospacedDigit())
@@ -177,7 +177,7 @@ struct ActiveTrainingView: View {
                 vm.prepareForFinish()
                 isSaveSheetPresented = true
             } label: {
-                Text("Завершить")
+                Text("training.active.finish_button")
                     .font(Theme.Font.headline)
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
             }
@@ -185,7 +185,7 @@ struct ActiveTrainingView: View {
             .disabled(!vm.hasCountedSets)
 
             if !vm.hasCountedSets {
-                Text("Добавьте хотя бы один подход")
+                Text("training.active.finish_disabled_hint")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.Palette.secondary)
             }
@@ -203,10 +203,10 @@ struct ActiveTrainingView: View {
                 Button {
                     dismiss()
                 } label: {
-                    Label("Свернуть", systemImage: "chevron.down")
+                    Label("training.active.collapse", systemImage: "chevron.down")
                         .labelStyle(.titleAndIcon)
                 }
-                .accessibilityHint("Тренировка продолжится, вернуться можно с экрана «Тренировка»")
+                .accessibilityHint("training.active.collapse_hint")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -217,11 +217,11 @@ struct ActiveTrainingView: View {
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
                 .tint(Theme.Palette.destructive)
-                .accessibilityLabel("Удалить тренировку")
+                .accessibilityLabel("training.active.delete")
             }
         case .cancel:
             ToolbarItem(placement: .topBarLeading) {
-                Button("Отмена") {
+                Button("training.common.cancel") {
                     focusedField = nil
                     if vm.hasChanges {
                         isDiscardAlertPresented = true
@@ -233,7 +233,7 @@ struct ActiveTrainingView: View {
         }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
-            Button("Готово") { focusedField = nil }
+            Button("training.common.done") { focusedField = nil }
         }
     }
 

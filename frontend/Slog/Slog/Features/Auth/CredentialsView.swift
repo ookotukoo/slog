@@ -12,11 +12,11 @@ struct CredentialsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Шаг 1 из 2")
+                Text("auth.register.credentials.step")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                AuthField(title: "Логин", error: vm.error(for: .login)) {
+                AuthField(title: String(localized: "auth.field.login"), error: vm.error(for: .login)) {
                     TextField("email@example.com", text: $vm.login)
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
@@ -27,9 +27,9 @@ struct CredentialsView: View {
                         .onSubmit { focusedField = .password }
                 }
 
-                AuthField(title: "Пароль", error: vm.error(for: .password)) {
+                AuthField(title: String(localized: "auth.field.password"), error: vm.error(for: .password)) {
                     PasswordField(
-                        placeholder: "Пароль",
+                        placeholder: String(localized: "auth.field.password"),
                         text: $vm.password,
                         isVisible: $vm.isPasswordVisible,
                         contentType: .newPassword
@@ -39,9 +39,9 @@ struct CredentialsView: View {
                     .onSubmit { focusedField = .confirmation }
                 }
 
-                AuthField(title: "Повторите пароль", error: vm.error(for: .confirmation)) {
+                AuthField(title: String(localized: "auth.field.confirmation"), error: vm.error(for: .confirmation)) {
                     PasswordField(
-                        placeholder: "Пароль ещё раз",
+                        placeholder: String(localized: "auth.field.confirmation.placeholder"),
                         text: $vm.confirmation,
                         isVisible: $vm.isPasswordVisible,
                         contentType: .newPassword
@@ -55,17 +55,17 @@ struct CredentialsView: View {
                     InlineErrorText(message: message)
                 }
 
-                AuthPrimaryButton(title: "Продолжить", isLoading: vm.isLoading, action: submit)
+                AuthPrimaryButton(title: String(localized: "auth.register.credentials.continue"), isLoading: vm.isLoading, action: submit)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Регистрация")
+        .navigationTitle("auth.register.title")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена") { dismiss() }
+                Button("common.action.cancel") { dismiss() }
                     .disabled(vm.isLoading)
             }
         }

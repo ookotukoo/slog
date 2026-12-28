@@ -12,20 +12,20 @@ struct ProfileSetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Шаг 2 из 2")
+                Text("auth.register.profile.step")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                AuthField(title: "Имя", error: vm.error(for: .name)) {
-                    TextField("Имя", text: $vm.name)
+                AuthField(title: String(localized: "profile.field.name"), error: vm.error(for: .name)) {
+                    TextField("profile.field.name", text: $vm.name)
                         .textContentType(.givenName)
                         .focused($focusedField, equals: .name)
                         .submitLabel(.next)
                         .onSubmit { focusedField = .lastName }
                 }
 
-                AuthField(title: "Фамилия (необязательно)", error: vm.error(for: .lastName)) {
-                    TextField("Фамилия", text: $vm.lastName)
+                AuthField(title: String(localized: "profile.field.last_name.optional"), error: vm.error(for: .lastName)) {
+                    TextField("profile.field.last_name", text: $vm.lastName)
                         .textContentType(.familyName)
                         .focused($focusedField, equals: .lastName)
                         .submitLabel(.next)
@@ -33,27 +33,27 @@ struct ProfileSetupView: View {
                 }
 
                 HStack(alignment: .top, spacing: 12) {
-                    AuthField(title: "Вес", error: vm.error(for: .weight)) {
-                        numberInput(text: $vm.weight, unit: "кг", field: .weight)
+                    AuthField(title: String(localized: "profile.field.weight"), error: vm.error(for: .weight)) {
+                        numberInput(text: $vm.weight, unit: String(localized: "profile.unit.kg"), field: .weight)
                     }
-                    AuthField(title: "Рост", error: vm.error(for: .height)) {
-                        numberInput(text: $vm.height, unit: "см", field: .height)
+                    AuthField(title: String(localized: "profile.field.height"), error: vm.error(for: .height)) {
+                        numberInput(text: $vm.height, unit: String(localized: "profile.unit.cm"), field: .height)
                     }
                 }
 
-                AuthField(title: "Дата рождения", error: vm.error(for: .birthDate)) {
-                    DatePicker("Дата рождения", selection: $vm.birthDate, in: ...Date.now, displayedComponents: .date)
+                AuthField(title: String(localized: "profile.field.birth_date"), error: vm.error(for: .birthDate)) {
+                    DatePicker("profile.field.birth_date", selection: $vm.birthDate, in: ...Date.now, displayedComponents: .date)
                         .labelsHidden()
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Пол")
+                    Text("profile.field.gender")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    Picker("Пол", selection: $vm.gender) {
-                        Text("Мужской").tag(Gender.male)
-                        Text("Женский").tag(Gender.female)
+                    Picker("profile.field.gender", selection: $vm.gender) {
+                        Text("profile.gender.male").tag(Gender.male)
+                        Text("profile.gender.female").tag(Gender.female)
                     }
                     .pickerStyle(.segmented)
                     .frame(minHeight: 44)
@@ -66,36 +66,36 @@ struct ProfileSetupView: View {
                     InlineErrorText(message: message)
                 }
 
-                AuthPrimaryButton(title: "Готово", isLoading: vm.isLoading, action: submit)
+                AuthPrimaryButton(title: String(localized: "auth.register.profile.submit"), isLoading: vm.isLoading, action: submit)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Профиль")
+        .navigationTitle("auth.register.profile.title")
         .navigationBarTitleDisplayMode(.inline)
         // Учётка уже создана — назад к шагу 1 идти незачем, выход только через «Выйти».
         .navigationBarBackButtonHidden()
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Выйти") { isCancelConfirmationPresented = true }
+                Button("auth.register.profile.sign_out") { isCancelConfirmationPresented = true }
                     .disabled(vm.isLoading)
             }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("Готово") { focusedField = nil }
+                Button("common.keyboard.done") { focusedField = nil }
             }
         }
         .confirmationDialog(
-            "Выйти без заполнения профиля?",
+            "auth.register.profile.sign_out.confirm.title",
             isPresented: $isCancelConfirmationPresented,
             titleVisibility: .visible
         ) {
-            Button("Выйти", role: .destructive) {
+            Button("auth.register.profile.sign_out", role: .destructive) {
                 Task { await vm.cancel() }
             }
         } message: {
-            Text("Учётная запись сохранится. Войдите с тем же логином и паролем, чтобы заполнить профиль.")
+            Text("auth.register.profile.sign_out.confirm.message")
         }
         .onAppear { vm.clearServerError() }
         .sensoryFeedback(.error, trigger: vm.failureCount)

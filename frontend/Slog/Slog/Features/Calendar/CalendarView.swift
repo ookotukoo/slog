@@ -12,14 +12,14 @@ struct CalendarView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "calendar.load_failed.title"),
+                    subtitle: String(localized: "calendar.load_failed.subtitle")
                 )
             } else {
                 LoadingView()
             }
         }
-        .navigationTitle("Календарь")
+        .navigationTitle("calendar.title")
         .navigationBarTitleDisplayMode(.inline)
         // .task срабатывает при каждом появлении экрана, в т.ч. при возврате из DayDetail по Back.
         .task {
@@ -74,7 +74,7 @@ private struct CalendarContentView: View {
                     Image(systemName: "plus")
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
-                .accessibilityLabel("Новая тренировка")
+                .accessibilityLabel("calendar.new_training.accessibility")
                 .disabled(apiClient == nil)
             }
         }
@@ -111,17 +111,17 @@ private struct CalendarContentView: View {
         case .idle, .loading:
             ProgressView()
                 .controlSize(.large)
-                .accessibilityLabel("Загрузка…")
+                .accessibilityLabel("calendar.loading.accessibility")
         case .empty:
             VStack(spacing: Theme.Spacing.s) {
-                Text("В этом месяце тренировок нет")
+                Text("calendar.empty.title")
                     .font(Theme.Font.headline)
                     .foregroundStyle(Theme.Palette.primary)
-                Text("Запишите первую — она появится в календаре точкой под датой.")
+                Text("calendar.empty.subtitle")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.Palette.secondary)
                 Button(action: createTraining) {
-                    Text("Создать тренировку")
+                    Text("calendar.empty.create_button")
                         .font(Theme.Font.headline)
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 }
@@ -143,7 +143,7 @@ private struct CalendarContentView: View {
                 Image(systemName: "chevron.left")
                     .frame(width: Theme.Size.minTapTarget, height: Theme.Size.minTapTarget)
             }
-            .accessibilityLabel("Предыдущий месяц")
+            .accessibilityLabel("calendar.month.previous.accessibility")
 
             Spacer()
             Text(vm.monthTitle)
@@ -157,7 +157,7 @@ private struct CalendarContentView: View {
                 Image(systemName: "chevron.right")
                     .frame(width: Theme.Size.minTapTarget, height: Theme.Size.minTapTarget)
             }
-            .accessibilityLabel("Следующий месяц")
+            .accessibilityLabel("calendar.month.next.accessibility")
         }
         .font(Theme.Font.headline)
         .padding(.horizontal, Theme.Spacing.xs)

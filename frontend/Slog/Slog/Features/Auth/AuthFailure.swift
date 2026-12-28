@@ -20,7 +20,7 @@ nonisolated enum AuthFailure: Error, Sendable, Equatable {
     var message: String {
         switch self {
         case .invalidCredentials:
-            return "Неверный логин или пароль."
+            return String(localized: "auth.login.error.invalid_credentials")
         case .app(let error):
             return error.message
         }

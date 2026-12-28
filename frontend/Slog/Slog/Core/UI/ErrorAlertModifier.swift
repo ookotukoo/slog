@@ -6,7 +6,7 @@ private struct ErrorAlertModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.alert(
-            "Ошибка",
+            "common.error.title",
             isPresented: Binding(
                 get: { error != nil },
                 set: { if !$0 { error = nil } }
@@ -14,10 +14,10 @@ private struct ErrorAlertModifier: ViewModifier {
             presenting: error
         ) { _ in
             if let onRetry {
-                Button("Повторить", action: onRetry)
-                Button("Отмена", role: .cancel) {}
+                Button("common.action.retry", action: onRetry)
+                Button("common.action.cancel", role: .cancel) {}
             } else {
-                Button("OK", role: .cancel) {}
+                Button("common.action.ok", role: .cancel) {}
             }
         } message: { error in
             Text(error.message)

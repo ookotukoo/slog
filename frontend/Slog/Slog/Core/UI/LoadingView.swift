@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct LoadingView: View {
-    var title: String = "Загрузка…"
+    var title: String = String(localized: "common.loading")
 
     var body: some View {
         VStack(spacing: Theme.Spacing.s) {

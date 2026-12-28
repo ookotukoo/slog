@@ -4,7 +4,8 @@ import Foundation
 nonisolated enum TrainingFormat {
     /// «600 кг», «62,5 кг».
     static func weight(_ value: Double, locale: Locale = AppLocale.current) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + " кг"
+        let number = value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+        return String(localized: "calendar.format.weight_kg", defaultValue: "\(number)")
     }
 
     /// «1 ч 5 мин» — длительность тренировки из секунд.

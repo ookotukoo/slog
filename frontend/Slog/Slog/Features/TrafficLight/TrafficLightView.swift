@@ -12,14 +12,14 @@ struct TrafficLightView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "traffic_light.no_client.title"),
+                    subtitle: String(localized: "traffic_light.no_client.subtitle")
                 )
             } else {
                 SkeletonListView()
             }
         }
-        .navigationTitle("Светофор нагрузки")
+        .navigationTitle("traffic_light.title")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard vm == nil, let apiClient else { return }
@@ -42,8 +42,8 @@ private struct TrafficLightContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: TrafficLightLevel.noData.systemImage,
-                title: "Недостаточно данных",
-                subtitle: "Для расчёта нужны тренировки за последние 4 недели. Сегодняшняя тренировка учитывается со следующего дня."
+                title: String(localized: "traffic_light.empty.title"),
+                subtitle: String(localized: "traffic_light.empty.subtitle")
             )
             .refreshable { await vm.refresh() }
         case .loaded:
@@ -51,16 +51,16 @@ private struct TrafficLightContentView: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     TrafficLightIndicator(level: vm.level, ratioText: vm.ratioText)
                     TrafficLightInfoBlock(
-                        title: "Почему такой уровень",
+                        title: String(localized: "traffic_light.block.reason"),
                         text: reasonText
                     )
                     TrafficLightInfoBlock(
-                        title: "Рекомендация",
+                        title: String(localized: "traffic_light.block.recommendation"),
                         text: vm.level.recommendation
                     )
                     TrafficLightInfoBlock(
-                        title: "Что такое ACWR",
-                        text: "Отношение острой нагрузки к хронической: сумма нагрузки за последние 7 дней к средней недельной за 4 недели. Сегодняшний день не учитывается. Нагрузка тренировки — sRPE × минуты."
+                        title: String(localized: "traffic_light.block.about_acwr"),
+                        text: String(localized: "traffic_light.block.about_acwr.text")
                     )
                 }
                 .padding(Theme.Spacing.m)
@@ -71,7 +71,7 @@ private struct TrafficLightContentView: View {
 
     private var reasonText: String {
         guard let range = vm.level.range() else { return vm.level.explanation }
-        return "ACWR \(vm.ratioText) — зона «\(vm.level.title.lowercased())» (\(range)). \(vm.level.explanation)"
+        return String(localized: "traffic_light.reason", defaultValue: "\(vm.ratioText) \(vm.level.title.lowercased()) \(range) \(vm.level.explanation)")
     }
 }
 
@@ -121,7 +121,7 @@ private struct TrafficLightIndicator: View {
                 .strokeBorder(level.color.opacity(0.6), lineWidth: 1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Уровень нагрузки: \(level.title)")
+        .accessibilityLabel(String(localized: "traffic_light.indicator.a11y.label", defaultValue: "\(level.title)"))
         .accessibilityValue("ACWR \(ratioText)")
     }
 }

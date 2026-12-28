@@ -13,7 +13,7 @@ final class ExerciseFormVM {
     /// Ограничения `ExercisesInSchema` (контракт п. 4.3).
     static let nameMaxLength = 70
     static let defaultCoefficient = 1.0
-    static let coefficientError = "Коэффициент должен быть больше 0 и не больше 1"
+    static let coefficientError = String(localized: "exercises.form.error.coefficient")
 
     /// `MuscleGroupCoefSchema.coefficient`: `0 < k ≤ 1` (контракт п. 4.2).
     static func isValidCoefficient(_ value: Double) -> Bool {
@@ -79,7 +79,7 @@ final class ExerciseFormVM {
     }
 
     var title: String {
-        mode == .create ? "Новое упражнение" : "Редактирование"
+        mode == .create ? String(localized: "exercises.form.title.create") : String(localized: "exercises.form.title.edit")
     }
 
     var exerciseTypes: [ExerciseType] { parent.exerciseTypes }
@@ -122,16 +122,16 @@ final class ExerciseFormVM {
     func validatedInput() -> ExerciseInput? {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedName.isEmpty {
-            nameError = "Введите название"
+            nameError = String(localized: "exercises.form.error.name_empty")
         } else if trimmedName.count > Self.nameMaxLength {
-            nameError = "Не больше \(Self.nameMaxLength) символов"
+            nameError = String(localized: "exercises.form.error.name_too_long", defaultValue: "\(Self.nameMaxLength)")
         } else {
             nameError = nil
         }
 
-        typeError = typeId == nil ? "Выберите тип упражнения" : nil
+        typeError = typeId == nil ? String(localized: "exercises.form.error.type_missing") : nil
         // Пустой массив контракт допускает, но такое упражнение не попадёт в тепловую карту.
-        groupsError = coefficientTexts.isEmpty ? "Выберите хотя бы одну группу мышц" : nil
+        groupsError = coefficientTexts.isEmpty ? String(localized: "exercises.form.error.groups_missing") : nil
 
         var groups: [MuscleGroupCoefficient] = []
         var errors: [Int: String] = [:]

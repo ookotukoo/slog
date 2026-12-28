@@ -14,19 +14,19 @@ struct TrainingCreateChoiceSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert("Новая тренировка", isPresented: $flow.isChoicePresented, presenting: flow.trainingDate) { _ in
-                Button("Свободная тренировка") {
+            .alert("training.choice.title", isPresented: $flow.isChoicePresented, presenting: flow.trainingDate) { _ in
+                Button("training.choice.free") {
                     flow.choose(.free, service: LiveTrainingService(client: apiClient), draftAutosave: draftAutosave)
                 }
                 // Без шаблонов не блокируем: пикер покажет «Нет шаблонов».
-                Button("Из шаблона") {
+                Button("training.choice.template") {
                     flow.choose(.template, service: LiveTrainingService(client: apiClient))
                 }
-                Button("Отмена", role: .cancel) {
+                Button("training.common.cancel", role: .cancel) {
                     flow.cancelChoice()
                 }
             } message: { date in
-                Text("Выберите тип тренировки на \(DayTitleFormatter.dayMonth(from: date))")
+                Text(String(localized: "training.choice.message", defaultValue: "\(DayTitleFormatter.dayMonth(from: date))"))
             }
             .sheet(isPresented: $flow.isTemplatePickerPresented, onDismiss: flow.templatePickerDidDismiss) {
                 TemplatePickerView(apiClient: apiClient) { template, exerciseName in

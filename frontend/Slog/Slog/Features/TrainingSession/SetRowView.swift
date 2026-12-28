@@ -14,14 +14,14 @@ struct SetRowView: View {
                 .font(Theme.Font.headline.monospacedDigit())
                 .foregroundStyle(Theme.Palette.secondary)
                 .frame(minWidth: 20)
-                .accessibilityLabel("Подход \(number)")
+                .accessibilityLabel(String(localized: "training.set.number", defaultValue: "\(number)"))
 
             VStack(spacing: Theme.Spacing.xs) {
                 NumericStepperField(
                     value: set.weight,
-                    unit: "кг",
+                    unit: String(localized: "training.set.unit_kg"),
                     keyboard: .decimalPad,
-                    accessibilityName: "Вес, подход \(number)",
+                    accessibilityName: String(localized: "training.set.weight_accessibility", defaultValue: "\(number)"),
                     format: { TrainingSessionFormat.weightText($0) },
                     parse: { TrainingSessionFormat.parseWeight($0) },
                     onChange: { vm.updateSet(exerciseId: exerciseId, setId: set.id, weight: $0) },
@@ -33,9 +33,9 @@ struct SetRowView: View {
                 )
                 NumericStepperField(
                     value: set.reps,
-                    unit: "повт.",
+                    unit: String(localized: "training.set.unit_reps"),
                     keyboard: .numberPad,
-                    accessibilityName: "Повторения, подход \(number)",
+                    accessibilityName: String(localized: "training.set.reps_accessibility", defaultValue: "\(number)"),
                     format: { "\($0)" },
                     parse: { TrainingSessionFormat.parseReps($0) },
                     onChange: { vm.updateSet(exerciseId: exerciseId, setId: set.id, reps: $0) },
@@ -67,8 +67,10 @@ struct SetRowView: View {
             }
             .buttonStyle(.plain)
             .disabled(!set.isCounted)
-            .accessibilityLabel("Подход выполнен")
-            .accessibilityHint(set.isCounted ? "Запустит таймер отдыха" : "Укажите повторения")
+            .accessibilityLabel("training.set.done_label")
+            .accessibilityHint(set.isCounted
+                ? LocalizedStringKey("training.set.done_hint")
+                : LocalizedStringKey("training.set.reps_required_hint"))
         case .running:
             Button {
                 vm.stopRestTimer(exerciseId: exerciseId, setId: set.id)
@@ -79,8 +81,8 @@ struct SetRowView: View {
                 .modifier(RestPulse())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Отдых идёт")
-            .accessibilityHint("Нажмите, чтобы остановить таймер")
+            .accessibilityLabel("training.rest.running_label")
+            .accessibilityHint("training.rest.running_hint")
         case .field:
             RestField(seconds: set.rest, number: number) {
                 vm.updateRest(exerciseId: exerciseId, setId: set.id, seconds: $0)
@@ -94,7 +96,7 @@ struct SetRowView: View {
                 .font(.system(.headline, design: .monospaced))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            Text("Отдых")
+            Text("training.rest.label")
                 .font(.caption2)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)

@@ -47,7 +47,7 @@ struct HeatmapCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(group.name)
-        .accessibilityValue("\(HeatmapFormat.load(group.coefficient)) AU, нагрузка: \(level.title.lowercased())")
+        .accessibilityValue(String(localized: "heatmap.card.a11y.value", defaultValue: "\(HeatmapFormat.load(group.coefficient)) \(level.title.lowercased())"))
     }
 }
 

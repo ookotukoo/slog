@@ -21,8 +21,8 @@ struct ExercisePickerView: View {
                 } else if apiClient == nil {
                     EmptyStateView(
                         systemImage: "exclamationmark.triangle",
-                        title: "Не удалось загрузить",
-                        subtitle: "Не удалось инициализировать сетевой слой"
+                        title: String(localized: "common.error.load_failed"),
+                        subtitle: String(localized: "common.error.network_init_failed")
                     )
                 } else {
                     LoadingView()
@@ -32,7 +32,7 @@ struct ExercisePickerView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }
+                    Button("common.action.cancel") { dismiss() }
                 }
             }
         }
@@ -59,7 +59,7 @@ private struct ExercisePickerContentView: View {
             .searchable(
                 text: $vm.searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Поиск упражнений"
+                prompt: Text("picker.exercise.search.prompt")
             )
     }
 
@@ -73,8 +73,8 @@ private struct ExercisePickerContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "dumbbell",
-                title: "Нет упражнений",
-                subtitle: "Создайте упражнение в разделе «Шаблоны» → «Упражнения»"
+                title: String(localized: "picker.exercise.empty.title"),
+                subtitle: String(localized: "picker.exercise.empty.subtitle")
             )
         case .loaded:
             VStack(spacing: 0) {
@@ -82,9 +82,9 @@ private struct ExercisePickerContentView: View {
                 if vm.isNothingFound {
                     EmptyStateView(
                         systemImage: "magnifyingglass",
-                        title: "Ничего не найдено",
-                        subtitle: "Измените запрос или фильтр",
-                        action: .init(title: "Сбросить фильтр") { vm.resetFilters() }
+                        title: String(localized: "picker.exercise.not_found.title"),
+                        subtitle: String(localized: "picker.exercise.not_found.subtitle"),
+                        action: .init(title: String(localized: "picker.exercise.not_found.reset")) { vm.resetFilters() }
                     )
                 } else {
                     list
@@ -122,7 +122,7 @@ private struct ExercisePickerContentView: View {
             }
             .buttonStyle(.plain)
             .disabled(excluded)
-            .accessibilityValue(excluded ? "Уже добавлено" : "")
+            .accessibilityValue(excluded ? String(localized: "picker.exercise.row.already_added") : "")
         }
         .listStyle(.plain)
     }

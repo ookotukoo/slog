@@ -24,7 +24,7 @@ final class ExercisesVM {
     var deleteError: AppError?
     private(set) var isDeleting = false
 
-    static let systemExerciseError = AppError.validation("Нельзя изменить системное упражнение")
+    static let systemExerciseError = AppError.validation(String(localized: "exercises.error.system_readonly"))
 
     @ObservationIgnored private let service: any ExercisesService
     @ObservationIgnored private let catalogService: any ExerciseCatalogService
@@ -86,7 +86,7 @@ final class ExercisesVM {
     }
 
     func typeName(for id: Int) -> String {
-        exerciseTypes.first { $0.id == id }?.name ?? "Тип №\(id)"
+        exerciseTypes.first { $0.id == id }?.name ?? String(localized: "exercises.type.fallback", defaultValue: "\(id)")
     }
 
     // MARK: - Intents

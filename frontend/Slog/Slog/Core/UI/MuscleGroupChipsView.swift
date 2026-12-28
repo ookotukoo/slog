@@ -9,11 +9,15 @@ struct MuscleGroupChipsView: View {
         if !groups.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Theme.Spacing.xs) {
-                    chip(title: "Все", isSelected: selectedId == nil, label: "Все группы мышц") {
+                    chip(
+                        title: String(localized: "common.chips.all"),
+                        isSelected: selectedId == nil,
+                        label: String(localized: "common.chips.all.accessibility")
+                    ) {
                         selectedId = nil
                     }
                     ForEach(groups) { group in
-                        chip(title: group.name, isSelected: selectedId == group.id, label: "Фильтр: \(group.name)") {
+                        chip(title: group.name, isSelected: selectedId == group.id, label: String(localized: "common.chips.filter.accessibility", defaultValue: "\(group.name)")) {
                             selectedId = selectedId == group.id ? nil : group.id
                         }
                     }

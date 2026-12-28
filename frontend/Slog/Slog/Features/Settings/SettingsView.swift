@@ -13,7 +13,7 @@ struct SettingsView: View {
                     } label: {
                         ProfileHeaderView(user: user, login: session.login)
                     }
-                    .accessibilityHint("Открыть профиль")
+                    .accessibilityHint("settings.profile.hint")
                 }
             }
 
@@ -21,7 +21,7 @@ struct SettingsView: View {
                 NavigationLink {
                     AboutView()
                 } label: {
-                    Label("О приложении", systemImage: "info.circle")
+                    Label("settings.about", systemImage: "info.circle")
                 }
             }
 
@@ -29,23 +29,23 @@ struct SettingsView: View {
                 Button(role: .destructive) {
                     isConfirmingSignOut = true
                 } label: {
-                    Text("Выйти")
+                    Text("settings.sign_out")
                         .foregroundStyle(Theme.Palette.destructive)
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 }
             }
         }
-        .navigationTitle("Настройки")
-        .alert("Выйти из аккаунта?", isPresented: $isConfirmingSignOut) {
-            Button("Выйти", role: .destructive) {
+        .navigationTitle("settings.title")
+        .alert("settings.sign_out.confirm.title", isPresented: $isConfirmingSignOut) {
+            Button("settings.sign_out", role: .destructive) {
                 Task {
                     HapticEngine.warning()
                     await session.signOut()
                 }
             }
-            Button("Отмена", role: .cancel) {}
+            Button("common.action.cancel", role: .cancel) {}
         } message: {
-            Text("Чтобы снова увидеть свои тренировки, потребуется войти.")
+            Text("settings.sign_out.confirm.message")
         }
     }
 }

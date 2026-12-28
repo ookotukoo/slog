@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum AnalyticsFormat {
-    static let weakTrendText = "Тренд слабый, нужно больше данных"
+    static let weakTrendText = String(localized: "analytics.trend.weak")
 
     /// «e1RM: +0,8%/нед, session_load: +1,5%/нед»; без тренда нагрузки — «—».
     static func trendSummary(e1rmSlope: Double, loadSlope: Double?, locale: Locale = AppLocale.current) -> String {
@@ -19,7 +19,8 @@ nonisolated enum AnalyticsFormat {
         let rounded = (value * 10).rounded() / 10
         let shown = rounded == 0 ? 0 : rounded
         formatter.positivePrefix = shown == 0 ? "" : "+"
-        return (formatter.string(from: NSNumber(value: shown)) ?? "\(shown)") + "%/нед"
+        let number = formatter.string(from: NSNumber(value: shown)) ?? "\(shown)"
+        return String(localized: "analytics.trend.pct_per_week", defaultValue: "\(number)")
     }
 
     /// Подпись оси X — «дд.мм».

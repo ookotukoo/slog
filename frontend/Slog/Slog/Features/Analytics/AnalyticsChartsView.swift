@@ -13,14 +13,14 @@ struct AnalyticsChartsView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "analytics.charts.no_client.title"),
+                    subtitle: String(localized: "analytics.charts.no_client.subtitle")
                 )
             } else {
                 LoadingView()
             }
         }
-        .navigationTitle("Графики прогресса")
+        .navigationTitle("analytics.charts.title")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard vm == nil, let apiClient else { return }
@@ -42,22 +42,22 @@ private struct AnalyticsChartsContentView: View {
                     } label: {
                         Image(systemName: "list.bullet")
                     }
-                    .accessibilityLabel("Выбрать упражнение")
+                    .accessibilityLabel("analytics.charts.pick_exercise")
                 }
             }
             .sheet(isPresented: $isPickerPresented) {
-                ExercisePickerView(title: "Выбрать упражнение", excludedExerciseIds: []) { exercise in
+                ExercisePickerView(title: String(localized: "analytics.charts.pick_exercise"), excludedExerciseIds: []) { exercise in
                     Task { await vm.selectExercise(id: exercise.id, name: exercise.name) }
                 }
             }
             .alert(
-                "Рекомендация",
+                "analytics.charts.banner.title",
                 isPresented: Binding(
                     get: { vm.shouldShowBanner },
                     set: { if !$0 { vm.acknowledgeBanner() } }
                 )
             ) {
-                Button("ОК") { vm.acknowledgeBanner() }
+                Button("analytics.charts.banner.ok") { vm.acknowledgeBanner() }
             } message: {
                 Text(vm.bannerMessage ?? "")
             }
@@ -68,8 +68,8 @@ private struct AnalyticsChartsContentView: View {
         if vm.selectedExerciseId == nil {
             EmptyStateView(
                 systemImage: "chart.xyaxis.line",
-                title: "Выберите упражнение для графика",
-                action: .init(title: "Выбрать упражнение") { isPickerPresented = true }
+                title: String(localized: "analytics.charts.no_exercise.title"),
+                action: .init(title: String(localized: "analytics.charts.pick_exercise")) { isPickerPresented = true }
             )
         } else {
             switch vm.state {
@@ -80,9 +80,9 @@ private struct AnalyticsChartsContentView: View {
             case .empty:
                 EmptyStateView(
                     systemImage: "chart.xyaxis.line",
-                    title: "Нет данных",
-                    subtitle: "За последние \(AppConfig.analyticsPeriodDays) дней нет тренировок",
-                    action: .init(title: "Выбрать другое упражнение") { isPickerPresented = true }
+                    title: String(localized: "analytics.charts.empty.title"),
+                    subtitle: String(localized: "analytics.charts.empty.subtitle", defaultValue: "\(AppConfig.analyticsPeriodDays)"),
+                    action: .init(title: String(localized: "analytics.charts.empty.pick_other")) { isPickerPresented = true }
                 )
                 .refreshable { await vm.refresh() }
             case .loaded(let data):
@@ -113,8 +113,9 @@ private struct AnalyticsChartsContentView: View {
 private struct AnalyticsChart: View {
     let data: AnalyticsData
 
-    private static let e1rmSeries = "e1RM, кг"
-    private static let loadSeries = "Нагрузка, AU"
+    // Имена рядов — данные для foregroundStyle(by:) и шкалы цветов: локализуем один раз, чтобы ключи совпадали.
+    private static let e1rmSeries = String(localized: "analytics.chart.series.e1rm")
+    private static let loadSeries = String(localized: "analytics.chart.series.load")
 
     @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 280
 
@@ -126,7 +127,7 @@ private struct AnalyticsChart: View {
         VStack(spacing: Theme.Spacing.xxs) {
             // Две подписи единиц через chartYAxisLabel не задать — вторая заменяет первую.
             HStack {
-                Text("кг").foregroundStyle(Color.blue)
+                Text("analytics.chart.unit.kg").foregroundStyle(Color.blue)
                 Spacer()
                 Text("AU").foregroundStyle(Color.orange)
             }
@@ -143,34 +144,34 @@ private struct AnalyticsChart: View {
         return Chart {
             ForEach(data.e1rmPoints) { point in
                 LineMark(
-                    x: .value("Дата", point.date, unit: .day),
-                    y: .value("Значение", scale.plotE1RM(point.value)),
-                    series: .value("Ряд", Self.e1rmSeries)
+                    x: .value("analytics.chart.axis.date", point.date, unit: .day),
+                    y: .value("analytics.chart.axis.value", scale.plotE1RM(point.value)),
+                    series: .value("analytics.chart.axis.series", Self.e1rmSeries)
                 )
-                .foregroundStyle(by: .value("Ряд", Self.e1rmSeries))
+                .foregroundStyle(by: .value("analytics.chart.axis.series", Self.e1rmSeries))
                 PointMark(
-                    x: .value("Дата", point.date, unit: .day),
-                    y: .value("Значение", scale.plotE1RM(point.value))
+                    x: .value("analytics.chart.axis.date", point.date, unit: .day),
+                    y: .value("analytics.chart.axis.value", scale.plotE1RM(point.value))
                 )
-                .foregroundStyle(by: .value("Ряд", Self.e1rmSeries))
+                .foregroundStyle(by: .value("analytics.chart.axis.series", Self.e1rmSeries))
                 .accessibilityLabel("e1RM, \(AnalyticsFormat.axisDay(point.date))")
-                .accessibilityValue("\(AnalyticsFormat.e1rm(point.value)) кг")
+                .accessibilityValue(String(localized: "analytics.chart.a11y.e1rm_value", defaultValue: "\(AnalyticsFormat.e1rm(point.value))"))
             }
             ForEach(data.loadPoints) { point in
                 LineMark(
-                    x: .value("Дата", point.date, unit: .day),
-                    y: .value("Значение", scale.plotLoad(point.value)),
-                    series: .value("Ряд", Self.loadSeries)
+                    x: .value("analytics.chart.axis.date", point.date, unit: .day),
+                    y: .value("analytics.chart.axis.value", scale.plotLoad(point.value)),
+                    series: .value("analytics.chart.axis.series", Self.loadSeries)
                 )
-                .foregroundStyle(by: .value("Ряд", Self.loadSeries))
+                .foregroundStyle(by: .value("analytics.chart.axis.series", Self.loadSeries))
                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 PointMark(
-                    x: .value("Дата", point.date, unit: .day),
-                    y: .value("Значение", scale.plotLoad(point.value))
+                    x: .value("analytics.chart.axis.date", point.date, unit: .day),
+                    y: .value("analytics.chart.axis.value", scale.plotLoad(point.value))
                 )
-                .foregroundStyle(by: .value("Ряд", Self.loadSeries))
+                .foregroundStyle(by: .value("analytics.chart.axis.series", Self.loadSeries))
                 .symbol(.square)
-                .accessibilityLabel("Нагрузка, \(AnalyticsFormat.axisDay(point.date))")
+                .accessibilityLabel(String(localized: "analytics.chart.a11y.load_label", defaultValue: "\(AnalyticsFormat.axisDay(point.date))"))
                 .accessibilityValue("\(AnalyticsFormat.load(point.value)) AU")
             }
         }
@@ -208,7 +209,7 @@ private struct AnalyticsChart: View {
                 }
             }
         }
-        .chartXAxisLabel("Дата", alignment: .center)
+        .chartXAxisLabel("analytics.chart.axis.date", alignment: .center)
         .frame(height: min(chartHeight, 420))
     }
 }

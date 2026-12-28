@@ -46,9 +46,9 @@ struct TrafficLightBanner: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Светофор нагрузки: \(level.title)")
+        .accessibilityLabel(String(localized: "traffic_light.banner.a11y.label", defaultValue: "\(level.title)"))
         .accessibilityValue("ACWR \(ratioText)")
-        .accessibilityHint("Открыть подробности и рекомендацию")
+        .accessibilityHint("traffic_light.banner.a11y.hint")
         .accessibilityAddTraits(.isButton)
     }
 }

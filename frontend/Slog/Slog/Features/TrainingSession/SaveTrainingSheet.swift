@@ -13,24 +13,24 @@ struct SaveTrainingSheet: View {
                 TrainingDraftSections(vm: vm, isCommentFocused: $isCommentFocused)
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("Завершить тренировку")
+            .navigationTitle("training.save.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", action: onClose)
+                    Button("training.common.cancel", action: onClose)
                         .disabled(vm.isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if vm.isSaving {
                         ProgressView()
                     } else {
-                        Button("Сохранить") { save() }
+                        Button("training.save.button") { save() }
                             .disabled(!vm.canSave)
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Готово") { isCommentFocused = false }
+                    Button("training.common.done") { isCommentFocused = false }
                 }
             }
             .errorAlert($vm.saveError, onRetry: save)
@@ -48,12 +48,12 @@ struct SaveTrainingSheet: View {
 
     private var summarySection: some View {
         Section {
-            LabeledContent("Тоннаж", value: TrainingSessionFormat.weight(vm.totalWeight))
-            LabeledContent("Подходы", value: "\(vm.setsCount)")
-            LabeledContent("Упражнения", value: "\(vm.exercises.filter { !$0.countedSets.isEmpty }.count)")
-            LabeledContent("Время", value: TrainingSessionFormat.clock(seconds: vm.actualTimeAtFinish ?? vm.durationParts.totalSeconds))
+            LabeledContent("training.summary.tonnage", value: TrainingSessionFormat.weight(vm.totalWeight))
+            LabeledContent("training.summary.sets", value: "\(vm.setsCount)")
+            LabeledContent("training.summary.exercises", value: "\(vm.exercises.filter { !$0.countedSets.isEmpty }.count)")
+            LabeledContent("training.summary.time", value: TrainingSessionFormat.clock(seconds: vm.actualTimeAtFinish ?? vm.durationParts.totalSeconds))
             if vm.hasInvalidRest {
-                InlineFieldError(message: "Отдых в каждом подходе — не меньше 1 секунды")
+                InlineFieldError(message: String(localized: "training.save.error.rest_each_min"))
             }
         }
         .monospacedDigit()

@@ -12,14 +12,14 @@ struct TemplatesView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "templates.load_failed.title"),
+                    subtitle: String(localized: "templates.load_failed.subtitle")
                 )
             } else {
                 SkeletonListView()
             }
         }
-        .navigationTitle("Шаблоны")
+        .navigationTitle("templates.list.title")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
@@ -28,7 +28,7 @@ struct TemplatesView: View {
                     Image(systemName: "dumbbell")
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
-                .accessibilityLabel("Упражнения")
+                .accessibilityLabel("templates.list.exercises.accessibility")
             }
         }
         .task {
@@ -56,26 +56,26 @@ private struct TemplatesContentView: View {
                         Image(systemName: "plus")
                             .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                     }
-                    .accessibilityLabel("Создать шаблон")
+                    .accessibilityLabel("templates.list.create.accessibility")
                 }
             }
             .navigationDestination(item: $route) { mode in
                 TemplateEditView(mode: mode, parent: vm, exercisesService: exercisesService)
             }
             .alert(
-                "Удалить шаблон?",
+                "templates.list.delete_alert.title",
                 isPresented: Binding(
                     get: { vm.pendingDeletion != nil },
                     set: { if !$0 { vm.pendingDeletion = nil } }
                 ),
                 presenting: vm.pendingDeletion
             ) { template in
-                Button("Удалить", role: .destructive) {
+                Button("templates.list.delete_alert.confirm", role: .destructive) {
                     Task { await vm.delete(template: template) }
                 }
-                Button("Отмена", role: .cancel) {}
+                Button("templates.list.delete_alert.cancel", role: .cancel) {}
             } message: { template in
-                Text("«\(template.name)» будет удалён без возможности восстановления.")
+                Text(String(localized: "templates.list.delete_alert.message", defaultValue: "\(template.name)"))
             }
             .errorAlert($vm.deleteError)
             .errorAlert($vm.refreshError, onRetry: { Task { await vm.refresh() } })
@@ -92,9 +92,9 @@ private struct TemplatesContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "list.bullet.rectangle",
-                title: "Пока нет шаблонов",
-                subtitle: "Соберите шаблон, чтобы начинать тренировку в пару тапов",
-                action: .init(title: "Создать шаблон") { route = .create }
+                title: String(localized: "templates.list.empty.title"),
+                subtitle: String(localized: "templates.list.empty.subtitle"),
+                action: .init(title: String(localized: "templates.list.empty.create_button")) { route = .create }
             )
             .refreshable { await vm.refresh() }
         case .loaded(let templates):
@@ -109,7 +109,7 @@ private struct TemplatesContentView: View {
                     Button {
                         vm.requestDelete(template)
                     } label: {
-                        Label("Удалить", systemImage: "trash")
+                        Label("templates.list.row.delete", systemImage: "trash")
                     }
                     .tint(Theme.Palette.destructive)
                     .disabled(vm.isDeleting)
@@ -144,7 +144,7 @@ private struct TemplateRow: View {
         .frame(minHeight: Theme.Size.minTapTarget)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Открыть для редактирования")
+        .accessibilityHint("templates.list.row.accessibility_hint")
     }
 }
 

@@ -37,7 +37,7 @@ struct TemplateNumberField<Value: Equatable>: View {
                 .font(.system(.title3, design: .rounded).weight(.semibold).monospacedDigit())
                 .minimumScaleFactor(0.6)
                 .accessibilityLabel(accessibilityName)
-                .accessibilityValue(isHighlighted ? "Не заполнено, обязательное поле" : "")
+                .accessibilityValue(isHighlighted ? String(localized: "templates.field.required_empty") : "")
             Text(unit)
                 .font(Theme.Font.caption)
                 .foregroundStyle(Theme.Palette.secondary)

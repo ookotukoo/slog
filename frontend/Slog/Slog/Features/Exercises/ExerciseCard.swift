@@ -19,7 +19,7 @@ struct ExerciseCard: View {
                         Image(systemName: "globe")
                             .font(Theme.Font.caption)
                             .foregroundStyle(Theme.Palette.secondary)
-                            .accessibilityLabel("Системное")
+                            .accessibilityLabel("exercises.card.a11y.system")
                     }
                 }
                 Text(typeName)

@@ -17,18 +17,18 @@ struct TemplatePickerView: View {
                 } else if apiClient == nil {
                     EmptyStateView(
                         systemImage: "exclamationmark.triangle",
-                        title: "Не удалось загрузить",
-                        subtitle: "Не удалось инициализировать сетевой слой"
+                        title: String(localized: "training.template_picker.load_failed_title"),
+                        subtitle: String(localized: "training.template_picker.load_failed_subtitle")
                     )
                 } else {
                     SkeletonListView()
                 }
             }
-            .navigationTitle("Шаблон")
+            .navigationTitle("training.template_picker.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }
+                    Button("training.common.cancel") { dismiss() }
                 }
             }
         }
@@ -57,8 +57,8 @@ private struct TemplatePickerContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "list.bullet.rectangle",
-                title: "Нет шаблонов",
-                subtitle: "Шаблоны появятся в разделе «Шаблоны»"
+                title: String(localized: "training.template_picker.empty_title"),
+                subtitle: String(localized: "training.template_picker.empty_subtitle")
             )
         case .loaded(let templates):
             List(templates) { template in
@@ -80,7 +80,7 @@ private struct TemplatePickerContentView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Начать тренировку по шаблону")
+                .accessibilityHint("training.template_picker.row_hint")
             }
             .listStyle(.plain)
         }

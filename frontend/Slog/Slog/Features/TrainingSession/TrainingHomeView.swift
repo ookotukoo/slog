@@ -45,7 +45,7 @@ private struct TrainingHomeContentView: View {
             }
             .padding(Theme.Spacing.m)
         }
-        .navigationTitle("Тренировка")
+        .navigationTitle("training.home.title")
         .sheet(isPresented: $vm.isTemplatePickerPresented, onDismiss: vm.templatePickerDidDismiss) {
             TemplatePickerView(apiClient: apiClient) { template, exerciseName in
                 guard let apiClient else { return }
@@ -73,7 +73,7 @@ private struct TrainingHomeContentView: View {
                 .font(.system(size: Theme.Size.emptyStateIcon))
                 .foregroundStyle(Theme.Palette.secondary)
                 .accessibilityHidden(true)
-            Text("Начните тренировку")
+            Text("training.home.header")
                 .font(Theme.Font.title)
                 .multilineTextAlignment(.center)
         }
@@ -86,7 +86,7 @@ private struct TrainingHomeContentView: View {
                 guard let apiClient else { return }
                 vm.startFreeTraining(service: LiveTrainingService(client: apiClient))
             } label: {
-                Text("Свободная тренировка")
+                Text("training.home.free_button")
                     .font(Theme.Font.headline)
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
             }
@@ -96,7 +96,7 @@ private struct TrainingHomeContentView: View {
             Button {
                 vm.showTemplatePicker()
             } label: {
-                Text("Из шаблона")
+                Text("training.home.template_button")
                     .font(Theme.Font.headline)
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
             }
@@ -116,7 +116,7 @@ private struct TrainingHomeContentView: View {
                         .font(.title)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                        Text("Открыть текущую тренировку")
+                        Text("training.home.resume_button")
                             .font(Theme.Font.headline)
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(resumeSubtitle(session, at: context.date))
@@ -134,12 +134,12 @@ private struct TrainingHomeContentView: View {
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.l).fill(Theme.Palette.accent))
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Вернуться к текущей тренировке")
+            .accessibilityHint("training.home.resume_hint")
         }
     }
 
     private func resumeSubtitle(_ session: ActiveTrainingVM, at date: Date) -> String {
-        var parts = ["Подходов: \(session.setsCount)"]
+        var parts = [String(localized: "training.home.sets_count", defaultValue: "\(session.setsCount)")]
         if let elapsed = session.elapsedSeconds(at: date) {
             parts.append(TrainingSessionFormat.clock(seconds: elapsed))
         }
@@ -153,7 +153,7 @@ private struct SavedTrainingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Label("Тренировка сохранена", systemImage: "checkmark.seal.fill")
+            Label("training.home.saved_title", systemImage: "checkmark.seal.fill")
                 .font(Theme.Font.headline)
                 .foregroundStyle(Theme.Palette.positive)
             Text(summary)
@@ -168,10 +168,10 @@ private struct SavedTrainingCard: View {
 
     private var summary: String {
         [
-            "Тоннаж: \(TrainingSessionFormat.weight(training.totalWeight))",
-            "Подходов: \(training.setsCount)",
-            "Время: \(TrainingSessionFormat.clock(seconds: training.time))",
-            "Нагрузка: \(training.sessionLoad)"
+            String(localized: "training.home.saved_tonnage", defaultValue: "\(TrainingSessionFormat.weight(training.totalWeight))"),
+            String(localized: "training.home.sets_count", defaultValue: "\(training.setsCount)"),
+            String(localized: "training.home.saved_time", defaultValue: "\(TrainingSessionFormat.clock(seconds: training.time))"),
+            String(localized: "training.home.saved_load", defaultValue: "\(training.sessionLoad)")
         ].joined(separator: "\n")
     }
 }

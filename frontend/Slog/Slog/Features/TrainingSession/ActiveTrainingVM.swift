@@ -23,7 +23,9 @@ final class ActiveTrainingVM {
     static let repsStep = 1
     /// Предел колеса ММ:СС.
     nonisolated static let maxRestSeconds = 59 * 60 + 59
-    nonisolated static func defaultExerciseName(_ id: Int) -> String { "Упражнение №\(id)" }
+    nonisolated static func defaultExerciseName(_ id: Int) -> String {
+        String(localized: "training.exercise.default_name", defaultValue: "\(id)")
+    }
 
     let mode: Mode
     let title: String
@@ -91,7 +93,9 @@ final class ActiveTrainingVM {
                 ExerciseSet(approachNumber: $0.approachNumber, weight: $0.weight, repetitions: $0.repetitions, rest: restSeed)
             })
         }
-        let title = template?.name ?? (isLive ? "Свободная тренировка" : "Новая тренировка")
+        let title = template?.name ?? (isLive
+            ? String(localized: "training.active.title_free")
+            : String(localized: "training.active.title_new"))
         self.init(
             mode: .create,
             title: title,
@@ -119,7 +123,7 @@ final class ActiveTrainingVM {
         let details = training.trainingDetails.map { TemplateExercise(exerciseId: $0.exerciseId, sets: $0.sets) }
         self.init(
             mode: .edit(trainingId: training.id),
-            title: "Редактирование",
+            title: String(localized: "training.edit.title"),
             trainingDate: training.date,
             startTime: nil,
             exercises: Self.sessionExercises(details, exerciseName: exerciseName),
@@ -403,12 +407,12 @@ final class ActiveTrainingVM {
         guard !isSaving else { return }
         stopRunningTimers()
         guard let time = resolvedTime(at: now()), time >= AppConfig.minimumTrainingSeconds else {
-            state = .error(.validation("Длительность тренировки — не меньше минуты"))
+            state = .error(.validation(String(localized: "training.save.error.duration_min")))
             feedback.saveFailed()
             return
         }
         guard !hasInvalidRest else {
-            state = .error(.validation("Отдых — не меньше 1 секунды"))
+            state = .error(.validation(String(localized: "training.rest.error.min")))
             feedback.saveFailed()
             return
         }

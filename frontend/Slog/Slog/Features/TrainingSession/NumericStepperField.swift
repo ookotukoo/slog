@@ -19,7 +19,7 @@ struct NumericStepperField<Value: Numeric>: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.xxs) {
-            stepButton(systemImage: "minus", label: "Уменьшить: \(accessibilityName)", action: onDecrement)
+            stepButton(systemImage: "minus", label: String(localized: "training.stepper.decrement", defaultValue: "\(accessibilityName)"), action: onDecrement)
                 .disabled(!canDecrement)
 
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xxs) {
@@ -41,7 +41,7 @@ struct NumericStepperField<Value: Numeric>: View {
             .contentShape(Rectangle())
             .onTapGesture { focus.wrappedValue = fieldID }
 
-            stepButton(systemImage: "plus", label: "Увеличить: \(accessibilityName)", action: onIncrement)
+            stepButton(systemImage: "plus", label: String(localized: "training.stepper.increment", defaultValue: "\(accessibilityName)"), action: onIncrement)
         }
         .onAppear { text = format(value) }
         .onChange(of: value) { _, newValue in

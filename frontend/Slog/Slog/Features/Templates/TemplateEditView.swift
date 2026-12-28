@@ -48,27 +48,27 @@ private struct TemplateEditContentView: View {
             .toolbar { toolbar }
             .sheet(isPresented: $isPickerPresented) {
                 ExercisePickerView(
-                    title: "Добавить упражнение",
+                    title: String(localized: "templates.edit.picker.title"),
                     excludedExerciseIds: Set(vm.exercises.map(\.exerciseId)),
                     onSelect: { exercise in vm.addExercise(exercise) }
                 )
             }
-            .alert("Отменить изменения?", isPresented: $vm.isDiscardAlertPresented) {
-                Button("Продолжить редактирование", role: .cancel) {}
-                Button("Выйти без сохранения", role: .destructive) {
+            .alert("templates.edit.discard_alert.title", isPresented: $vm.isDiscardAlertPresented) {
+                Button("templates.edit.discard_alert.continue", role: .cancel) {}
+                Button("templates.edit.discard_alert.discard", role: .destructive) {
                     HapticEngine.warning()
                     vm.discardChanges()
                 }
             } message: {
-                Text("Внесённые изменения не сохранятся.")
+                Text("templates.edit.discard_alert.message")
             }
-            .alert("Удалить шаблон?", isPresented: $vm.isDeleteAlertPresented) {
-                Button("Удалить", role: .destructive) {
+            .alert("templates.edit.delete_alert.title", isPresented: $vm.isDeleteAlertPresented) {
+                Button("templates.edit.delete_alert.confirm", role: .destructive) {
                     Task { await vm.delete() }
                 }
-                Button("Отмена", role: .cancel) {}
+                Button("templates.edit.delete_alert.cancel", role: .cancel) {}
             } message: {
-                Text("Шаблон будет удалён без возможности восстановления.")
+                Text("templates.edit.delete_alert.message")
             }
             .errorAlert($vm.saveError, onRetry: save)
             .errorAlert($vm.deleteError)
@@ -87,8 +87,8 @@ private struct TemplateEditContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "questionmark.circle",
-                title: "Шаблон не найден",
-                subtitle: "Возможно, он уже удалён"
+                title: String(localized: "templates.edit.not_found.title"),
+                subtitle: String(localized: "templates.edit.not_found.subtitle")
             )
         case .loaded:
             form
@@ -98,13 +98,13 @@ private struct TemplateEditContentView: View {
     private var form: some View {
         List {
             Section {
-                TextField("Например, «Ноги и спина»", text: $vm.name)
+                TextField("templates.edit.name.placeholder", text: $vm.name)
                     .font(Theme.Font.headline)
                     .focused($isNameFocused)
                     .submitLabel(.done)
                     .frame(minHeight: Theme.Size.minTapTarget)
             } header: {
-                Text("Название")
+                Text("templates.edit.name.header")
             } footer: {
                 validationFooter
             }
@@ -118,7 +118,7 @@ private struct TemplateEditContentView: View {
                     clearFocus()
                     isPickerPresented = true
                 } label: {
-                    Label("Добавить упражнение", systemImage: "plus.circle.fill")
+                    Label("templates.edit.add_exercise", systemImage: "plus.circle.fill")
                         .font(Theme.Font.headline)
                         .frame(minHeight: Theme.Size.minTapTarget)
                 }
@@ -160,7 +160,7 @@ private struct TemplateEditContentView: View {
                             clearFocus()
                             vm.removeExercise(id: exercise.exerciseId)
                         } label: {
-                            Label("Удалить", systemImage: "trash")
+                            Label("templates.edit.swipe_delete", systemImage: "trash")
                         }
                         .tint(Theme.Palette.destructive)
                     }
@@ -181,7 +181,7 @@ private struct TemplateEditContentView: View {
                             clearFocus()
                             vm.removeSet(exerciseId: exercise.exerciseId, setId: set.id)
                         } label: {
-                            Label("Удалить", systemImage: "trash")
+                            Label("templates.edit.swipe_delete", systemImage: "trash")
                         }
                         .tint(Theme.Palette.destructive)
                     }
@@ -191,10 +191,10 @@ private struct TemplateEditContentView: View {
             Button {
                 vm.addSet(exerciseId: exercise.exerciseId)
             } label: {
-                Label("Подход", systemImage: "plus")
+                Label("templates.edit.add_set", systemImage: "plus")
                     .frame(minHeight: Theme.Size.minTapTarget)
             }
-            .accessibilityLabel("Добавить подход: \(vm.exerciseName(for: exercise.exerciseId))")
+            .accessibilityLabel(String(localized: "templates.edit.add_set.accessibility", defaultValue: "\(vm.exerciseName(for: exercise.exerciseId))"))
         }
     }
 
@@ -205,7 +205,7 @@ private struct TemplateEditContentView: View {
                 vm.requestDelete()
             } label: {
                 HStack {
-                    Label("Удалить шаблон", systemImage: "trash")
+                    Label("templates.edit.delete_button", systemImage: "trash")
                     Spacer()
                     if vm.isDeleting {
                         ProgressView()
@@ -225,11 +225,11 @@ private struct TemplateEditContentView: View {
                 clearFocus()
                 vm.requestExit()
             } label: {
-                Label("Назад", systemImage: "chevron.left")
+                Label("templates.edit.back", systemImage: "chevron.left")
                     .labelStyle(.titleAndIcon)
             }
             .disabled(vm.isBusy)
-            .accessibilityLabel("Вернуться назад")
+            .accessibilityLabel("templates.edit.back.accessibility")
         }
         ToolbarItem(placement: .topBarTrailing) {
             if vm.isSaving {
@@ -241,12 +241,12 @@ private struct TemplateEditContentView: View {
                         .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                 }
                 .disabled(!vm.canSave)
-                .accessibilityLabel("Сохранить")
+                .accessibilityLabel("templates.edit.save.accessibility")
             }
         }
         ToolbarItemGroup(placement: .keyboard) {
             Spacer()
-            Button("Готово") { clearFocus() }
+            Button("templates.edit.keyboard_done") { clearFocus() }
         }
     }
 
@@ -274,7 +274,7 @@ private struct TemplateSetRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text("Подход \(number)")
+            Text(String(localized: "templates.edit.set_number", defaultValue: "\(number)"))
                 .font(Theme.Font.caption)
                 .foregroundStyle(Theme.Palette.secondary)
             let layout = dynamicTypeSize.isAccessibilitySize
@@ -283,9 +283,9 @@ private struct TemplateSetRow: View {
             layout {
                 TemplateNumberField(
                     value: set.weight,
-                    unit: "кг",
+                    unit: String(localized: "templates.edit.set.weight_unit"),
                     keyboard: .decimalPad,
-                    accessibilityName: "Вес, подход \(number)",
+                    accessibilityName: String(localized: "templates.edit.set.weight_accessibility", defaultValue: "\(number)"),
                     isRequired: false,
                     format: { TemplateNumberFormat.weightText($0) },
                     parse: { TemplateNumberFormat.parseWeight($0) },
@@ -295,9 +295,9 @@ private struct TemplateSetRow: View {
                 )
                 TemplateNumberField(
                     value: set.repetitions,
-                    unit: "повт.",
+                    unit: String(localized: "templates.edit.set.reps_unit"),
                     keyboard: .numberPad,
-                    accessibilityName: "Повторения, подход \(number)",
+                    accessibilityName: String(localized: "templates.edit.set.reps_accessibility", defaultValue: "\(number)"),
                     isRequired: true,
                     format: { "\($0)" },
                     parse: { TemplateNumberFormat.parseInt($0) },
@@ -307,9 +307,9 @@ private struct TemplateSetRow: View {
                 )
                 TemplateNumberField(
                     value: set.rest,
-                    unit: "с",
+                    unit: String(localized: "templates.edit.set.rest_unit"),
                     keyboard: .numberPad,
-                    accessibilityName: "Отдых в секундах, подход \(number)",
+                    accessibilityName: String(localized: "templates.edit.set.rest_accessibility", defaultValue: "\(number)"),
                     isRequired: true,
                     format: { "\($0)" },
                     parse: { TemplateNumberFormat.parseInt($0) },

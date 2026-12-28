@@ -28,14 +28,14 @@ final class TemplateEditVM {
 
         var message: String {
             switch self {
-            case .emptyName: return "Введите название шаблона"
-            case .nameTooLong: return "Название — не длиннее \(TemplateEditVM.maxNameLength) символов"
-            case .noExercises: return "Добавьте хотя бы одно упражнение"
-            case .exerciseWithoutSets: return "В каждом упражнении нужен хотя бы один подход"
-            case .missingRequiredFields: return "Заполните повторения и отдых"
-            case .invalidRepetitions: return "Повторений в подходе — не меньше 1"
-            case .invalidRest: return "Отдых в подходе — не меньше 1 секунды"
-            case .invalidWeight: return "Вес не может быть отрицательным"
+            case .emptyName: return String(localized: "templates.edit.error.empty_name")
+            case .nameTooLong: return String(localized: "templates.edit.error.name_too_long", defaultValue: "\(TemplateEditVM.maxNameLength)")
+            case .noExercises: return String(localized: "templates.edit.error.no_exercises")
+            case .exerciseWithoutSets: return String(localized: "templates.edit.error.exercise_without_sets")
+            case .missingRequiredFields: return String(localized: "templates.edit.error.missing_required_fields")
+            case .invalidRepetitions: return String(localized: "templates.edit.error.invalid_repetitions")
+            case .invalidRest: return String(localized: "templates.edit.error.invalid_rest")
+            case .invalidWeight: return String(localized: "templates.edit.error.invalid_weight")
             }
         }
     }
@@ -89,7 +89,7 @@ final class TemplateEditVM {
         return false
     }
 
-    var title: String { isEditMode ? "Шаблон" : "Новый шаблон" }
+    var title: String { isEditMode ? String(localized: "templates.edit.title") : String(localized: "templates.edit.title_new") }
 
     private var trimmedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -136,7 +136,7 @@ final class TemplateEditVM {
     }
 
     func exerciseName(for id: Int) -> String {
-        exerciseNames[id] ?? "Упражнение №\(id)"
+        exerciseNames[id] ?? String(localized: "templates.edit.exercise_fallback", defaultValue: "\(id)")
     }
 
     func containsExercise(id: Int) -> Bool {

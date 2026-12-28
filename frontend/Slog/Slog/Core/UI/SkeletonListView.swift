@@ -11,9 +11,9 @@ struct SkeletonListView: View {
                     .fill(Theme.Palette.secondary.opacity(0.3))
                     .frame(width: Theme.Size.minTapTarget, height: Theme.Size.minTapTarget)
                 VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
-                    Text("Название упражнения")
+                    Text("common.skeleton.title")
                         .font(Theme.Font.headline)
-                    Text("3 подхода · 120 кг")
+                    Text("common.skeleton.subtitle")
                         .font(Theme.Font.caption)
                 }
             }
@@ -22,7 +22,7 @@ struct SkeletonListView: View {
         .redacted(reason: .placeholder)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Загрузка…")
+        .accessibilityLabel("common.loading")
     }
 }
 

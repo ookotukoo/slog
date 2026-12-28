@@ -46,8 +46,8 @@ struct CalendarDayCell: View {
 
     private var accessibilityText: String {
         var parts = [DayTitleFormatter.dayMonth(from: day.date)]
-        if isToday { parts.append("сегодня") }
-        if trainingCount > 0 { parts.append("тренировок: \(trainingCount)") }
+        if isToday { parts.append(String(localized: "calendar.day_cell.today")) }
+        if trainingCount > 0 { parts.append(String(localized: "calendar.day_cell.trainings_count", defaultValue: "\(trainingCount)")) }
         return parts.joined(separator: ", ")
     }
 }

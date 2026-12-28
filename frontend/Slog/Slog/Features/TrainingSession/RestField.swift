@@ -19,7 +19,7 @@ struct RestField: View {
                     .font(.system(.headline, design: .monospaced))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("Отдых")
+                Text("training.rest.label")
                     .font(.caption2)
                     // Колонка отдыха фиксированной ширины: на accessibility-размерах слово иначе обрезается до «От…».
                     .minimumScaleFactor(0.6)
@@ -30,9 +30,11 @@ struct RestField: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Отдых, подход \(number)")
+        .accessibilityLabel(String(localized: "training.rest.accessibility", defaultValue: "\(number)"))
         .accessibilityValue(TrainingSessionFormat.clock(seconds: seconds))
-        .accessibilityHint(isValid ? "Изменить отдых" : "Отдых не может быть меньше 1 секунды")
+        .accessibilityHint(isValid
+            ? LocalizedStringKey("training.rest.edit_hint")
+            : LocalizedStringKey("training.rest.invalid_hint"))
         .sheet(isPresented: $isPickerPresented) {
             RestPickerSheet(seconds: seconds, onChange: onChange)
                 .presentationDetents([.height(320)])
@@ -56,26 +58,26 @@ private struct RestPickerSheet: View {
             VStack(spacing: Theme.Spacing.xs) {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    wheel(value: $input.minutes, label: "Минуты")
+                    wheel(value: $input.minutes, label: "training.wheel.minutes")
                     Text(":")
                         .font(.title2.monospacedDigit())
                         .accessibilityHidden(true)
-                    wheel(value: $input.seconds, label: "Секунды")
+                    wheel(value: $input.seconds, label: "training.wheel.seconds")
                     Spacer(minLength: 0)
                 }
                 .frame(height: 180)
                 if !input.isValid {
-                    InlineFieldError(message: "Отдых — не меньше 1 секунды")
+                    InlineFieldError(message: String(localized: "training.rest.error.min"))
                 }
             }
-            .navigationTitle("Отдых")
+            .navigationTitle("training.rest.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }
+                    Button("training.common.cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") {
+                    Button("training.common.done") {
                         onChange(input.totalSeconds)
                         dismiss()
                     }
@@ -85,7 +87,7 @@ private struct RestPickerSheet: View {
         }
     }
 
-    private func wheel(value: Binding<Int>, label: String) -> some View {
+    private func wheel(value: Binding<Int>, label: LocalizedStringKey) -> some View {
         Picker(label, selection: value) {
             ForEach(Array(RestInput.range), id: \.self) { number in
                 Text(String(format: "%02d", number))

@@ -19,12 +19,12 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Slog")
                         .font(.largeTitle.bold())
-                    Text("Дневник тренировок")
+                    Text("auth.login.subtitle")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 8)
 
-                    AuthField(title: "Логин", error: nil) {
+                    AuthField(title: String(localized: "auth.field.login"), error: nil) {
                         TextField("email@example.com", text: $vm.login)
                             .textContentType(.username)
                             .keyboardType(.emailAddress)
@@ -35,9 +35,9 @@ struct LoginView: View {
                             .onSubmit { focusedField = .password }
                     }
 
-                    AuthField(title: "Пароль", error: vm.errorMessage) {
+                    AuthField(title: String(localized: "auth.field.password"), error: vm.errorMessage) {
                         PasswordField(
-                            placeholder: "Пароль",
+                            placeholder: String(localized: "auth.field.password"),
                             text: $vm.password,
                             isVisible: $vm.isPasswordVisible,
                             contentType: .password
@@ -49,7 +49,7 @@ struct LoginView: View {
 
                     Button(action: submit) {
                         ZStack {
-                            Text("Войти").opacity(vm.isLoading ? 0 : 1)
+                            Text("auth.login.button").opacity(vm.isLoading ? 0 : 1)
                             if vm.isLoading {
                                 ProgressView()
                             }
@@ -60,7 +60,7 @@ struct LoginView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(!vm.canSubmit)
 
-                    Button("Зарегистрироваться") { isRegisterPresented = true }
+                    Button("auth.login.register") { isRegisterPresented = true }
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .padding(.horizontal, 20)

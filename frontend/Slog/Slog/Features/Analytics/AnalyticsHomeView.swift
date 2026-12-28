@@ -6,20 +6,20 @@ struct AnalyticsHomeView: View {
             NavigationLink {
                 AnalyticsChartsView()
             } label: {
-                Label("Графики прогресса", systemImage: "chart.xyaxis.line")
+                Label("analytics.home.charts", systemImage: "chart.xyaxis.line")
             }
             NavigationLink {
                 HeatmapView()
             } label: {
-                Label("Нагрузка по мышцам", systemImage: "figure.arms.open")
+                Label("analytics.home.heatmap", systemImage: "figure.arms.open")
             }
             NavigationLink {
                 TrafficLightView()
             } label: {
-                Label("Светофор нагрузки", systemImage: "light.beacon.max")
+                Label("analytics.home.traffic_light", systemImage: "light.beacon.max")
             }
         }
-        .navigationTitle("Аналитика")
+        .navigationTitle("analytics.home.title")
     }
 }
 

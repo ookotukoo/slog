@@ -18,23 +18,23 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             NavigationStack { CalendarView() }
-                .tabItem { Label("Календарь", systemImage: "calendar") }
+                .tabItem { Label("shell.tab.calendar", systemImage: "calendar") }
                 .tag(Tab.calendar)
 
             NavigationStack { TrainingHomeView(userId: session.currentUser?.id, restoreRequest: $draftToRestore) }
-                .tabItem { Label("Тренировка", systemImage: "figure.strengthtraining.traditional") }
+                .tabItem { Label("shell.tab.training", systemImage: "figure.strengthtraining.traditional") }
                 .tag(Tab.training)
 
             NavigationStack { TemplatesView() }
-                .tabItem { Label("Шаблоны", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("shell.tab.templates", systemImage: "list.bullet.rectangle") }
                 .tag(Tab.templates)
 
             NavigationStack { AnalyticsHomeView() }
-                .tabItem { Label("Аналитика", systemImage: "chart.xyaxis.line") }
+                .tabItem { Label("shell.tab.analytics", systemImage: "chart.xyaxis.line") }
                 .tag(Tab.analytics)
 
             NavigationStack { SettingsView(session: session) }
-                .tabItem { Label("Настройки", systemImage: "gearshape") }
+                .tabItem { Label("shell.tab.settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
         .environment(\.draftOwnerId, session.currentUser?.id)
@@ -44,14 +44,14 @@ struct MainTabView: View {
             }
         }
         .task { await checkDraft() }
-        .alert("Продолжить тренировку?", isPresented: isDraftAlertPresented, presenting: foundDraft) { draft in
+        .alert("shell.draft.alert.title", isPresented: isDraftAlertPresented, presenting: foundDraft) { draft in
             // Роль .cancel — чтобы iOS не добавила третью кнопку «Отмена»: она появляется сама,
             // если есть destructive-действие и нет cancel.
-            Button("Продолжить", role: .cancel) {
+            Button("shell.draft.alert.resume", role: .cancel) {
                 draftToRestore = draft
                 selection = .training
             }
-            Button("Удалить черновик", role: .destructive) {
+            Button("shell.draft.alert.delete", role: .destructive) {
                 HapticEngine.warning()
                 Task { await deleteDraft() }
             }
@@ -87,6 +87,9 @@ struct MainTabView: View {
         let start = draft.startTime.formatted(
             .dateTime.day().month(.wide).hour().minute().locale(AppLocale.current)
         )
-        return "Незавершённая тренировка от \(start): упражнений — \(draft.exercises.count), подходов — \(sets)"
+        return String(
+            localized: "shell.draft.alert.message",
+            defaultValue: "\(start) \(draft.exercises.count) \(sets)"
+        )
     }
 }

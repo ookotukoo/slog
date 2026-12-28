@@ -23,14 +23,14 @@ struct CreateExerciseView: View {
                 if vm.isSaving {
                     ProgressView()
                 } else {
-                    Button("Сохранить") { save() }
+                    Button("exercises.create.save") { save() }
                         .frame(minHeight: Theme.Size.minTapTarget)
                 }
             }
             ToolbarItem(placement: .keyboard) {
                 HStack {
                     Spacer()
-                    Button("Готово") { focusedField = nil }
+                    Button("exercises.keyboard.done") { focusedField = nil }
                 }
             }
         }
@@ -70,7 +70,7 @@ struct ExerciseFormSections: View {
 
     private var nameSection: some View {
         Section {
-            TextField("Например, жим лёжа", text: $vm.name)
+            TextField("exercises.create.name.placeholder", text: $vm.name)
                 .font(Theme.Font.headline)
                 .textInputAutocapitalization(.sentences)
                 .submitLabel(.done)
@@ -80,7 +80,7 @@ struct ExerciseFormSections: View {
                 InlineFieldError(message: error)
             }
         } header: {
-            Text("Название")
+            Text("exercises.create.name.header")
         }
     }
 
@@ -90,8 +90,8 @@ struct ExerciseFormSections: View {
             if vm.exerciseTypes.isEmpty {
                 catalogPlaceholder
             } else {
-                Picker("Тип", selection: $vm.typeId) {
-                    Text("Не выбран").tag(Int?.none)
+                Picker("exercises.create.type.picker", selection: $vm.typeId) {
+                    Text("exercises.create.type.none").tag(Int?.none)
                     ForEach(vm.exerciseTypes) { type in
                         Text(type.name).tag(Int?.some(type.id))
                     }
@@ -102,7 +102,7 @@ struct ExerciseFormSections: View {
                 InlineFieldError(message: error)
             }
         } header: {
-            Text("Тип упражнения")
+            Text("exercises.create.type.header")
         }
     }
 
@@ -130,9 +130,9 @@ struct ExerciseFormSections: View {
                 InlineFieldError(message: error)
             }
         } header: {
-            Text("Группы мышц")
+            Text("exercises.create.groups.header")
         } footer: {
-            Text("Коэффициент — доля участия группы в упражнении, больше 0 и не больше 1. Например, 1 — основная, 0,5 — вспомогательная.")
+            Text("exercises.create.groups.footer")
         }
     }
 
@@ -141,14 +141,14 @@ struct ExerciseFormSections: View {
         if let error = vm.catalogError {
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 InlineFieldError(message: error.message)
-                Button("Повторить") { Task { await vm.loadCatalog() } }
+                Button("exercises.create.catalog.retry") { Task { await vm.loadCatalog() } }
                     .frame(minHeight: Theme.Size.minTapTarget)
             }
         } else if vm.isCatalogLoading {
             ProgressView()
                 .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
         } else {
-            Text("Справочник пуст")
+            Text("exercises.create.catalog.empty")
                 .foregroundStyle(Theme.Palette.secondary)
         }
     }
@@ -183,7 +183,7 @@ private struct MuscleGroupRow<Field: Hashable>: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(group.name)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityHint(isSelected ? "Убрать группу" : "Добавить группу")
+                .accessibilityHint(isSelected ? String(localized: "exercises.create.group.a11y.remove") : String(localized: "exercises.create.group.a11y.add"))
 
                 if isSelected {
                     TextField("1", text: $coefficientText)
@@ -193,7 +193,7 @@ private struct MuscleGroupRow<Field: Hashable>: View {
                         .frame(width: coefficientWidth)
                         .frame(minHeight: Theme.Size.minTapTarget)
                         .focused(focus, equals: focusValue)
-                        .accessibilityLabel("Коэффициент для группы \(group.name)")
+                        .accessibilityLabel(String(localized: "exercises.create.group.a11y.coefficient", defaultValue: "\(group.name)"))
                 }
             }
             if let error {

@@ -15,7 +15,7 @@ struct SessionExerciseSections: View {
         }
         Section {
             Button(action: onAddExercise) {
-                Label("Добавить упражнение", systemImage: "plus.circle.fill")
+                Label("training.exercise.add", systemImage: "plus.circle.fill")
                     .font(Theme.Font.headline)
                     .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
             }
@@ -37,11 +37,11 @@ struct SessionExerciseSections: View {
                 Button {
                     vm.addSet(exerciseId: exercise.id)
                 } label: {
-                    Label("Подход", systemImage: "plus")
+                    Label("training.set.add", systemImage: "plus")
                         .font(Theme.Font.headline)
                         .frame(maxWidth: .infinity, minHeight: Theme.Size.minTapTarget)
                 }
-                .accessibilityLabel("Добавить подход: \(exercise.name)")
+                .accessibilityLabel(String(localized: "training.set.add_accessibility", defaultValue: "\(exercise.name)"))
             }
         } header: {
             exerciseHeader(exercise, isExpanded: isExpanded)
@@ -81,7 +81,9 @@ struct SessionExerciseSections: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(exercise.name)
-            .accessibilityValue(isExpanded ? "Развёрнуто" : "Свёрнуто")
+            .accessibilityValue(isExpanded
+                ? LocalizedStringKey("training.exercise.expanded")
+                : LocalizedStringKey("training.exercise.collapsed"))
 
             Button {
                 focus.wrappedValue = nil
@@ -92,35 +94,36 @@ struct SessionExerciseSections: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.Palette.destructive)
-            .accessibilityLabel("Удалить упражнение \(exercise.name)")
+            .accessibilityLabel(String(localized: "training.exercise.delete_accessibility", defaultValue: "\(exercise.name)"))
         }
     }
 
     private func exerciseSubtitle(_ exercise: SessionExercise) -> String {
         let counted = exercise.countedSets
-        guard !counted.isEmpty else { return "Нет подходов" }
+        guard !counted.isEmpty else { return String(localized: "training.exercise.no_sets") }
         let tonnage = counted.reduce(0) { $0 + $1.weight * Double($1.reps) }
-        return "Подходов: \(counted.count) · \(TrainingSessionFormat.weight(TrainingSessionFormat.roundedWeight(tonnage)))"
+        let weight = TrainingSessionFormat.weight(TrainingSessionFormat.roundedWeight(tonnage))
+        return String(localized: "training.exercise.subtitle", defaultValue: "\(counted.count) \(weight)")
     }
 }
 
 extension View {
     func exerciseRemovalAlert(_ exercise: Binding<SessionExercise?>, vm: ActiveTrainingVM) -> some View {
         alert(
-            "Удалить упражнение?",
+            "training.exercise.delete_alert.title",
             isPresented: Binding(
                 get: { exercise.wrappedValue != nil },
                 set: { if !$0 { exercise.wrappedValue = nil } }
             ),
             presenting: exercise.wrappedValue
         ) { pending in
-            Button("Отмена", role: .cancel) {}
-            Button("Удалить", role: .destructive) {
+            Button("training.common.cancel", role: .cancel) {}
+            Button("training.common.delete", role: .destructive) {
                 HapticEngine.warning()
                 vm.removeExercise(id: pending.id)
             }
         } message: { pending in
-            Text("«\(pending.name)» и все его подходы будут удалены.")
+            Text(String(localized: "training.exercise.delete_alert.message", defaultValue: "\(pending.name)"))
         }
     }
 }

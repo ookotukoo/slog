@@ -29,7 +29,7 @@ struct PasswordField: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isVisible ? "Скрыть пароль" : "Показать пароль")
+            .accessibilityLabel(isVisible ? Text("auth.password.hide") : Text("auth.password.show"))
         }
     }
 }

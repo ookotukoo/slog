@@ -11,13 +11,13 @@ nonisolated enum TrendStatus: Sendable, Equatable {
     var bannerMessage: String? {
         switch self {
         case .progress:
-            return "Прогресс! Сила растёт. Продолжайте в том же духе."
+            return String(localized: "analytics.banner.progress")
         case .plateau:
-            return "Плато: нагрузка растёт, а сила стоит. Рекомендуется отдых или разгрузочная неделя."
+            return String(localized: "analytics.banner.plateau")
         case .stagnation:
-            return "Стагнация: ни сила, ни нагрузка не растут. Попробуйте изменить программу."
+            return String(localized: "analytics.banner.stagnation")
         case .regress:
-            return "Регресс: сила падает. Проверьте сон, питание и восстановление."
+            return String(localized: "analytics.banner.regress")
         case .insufficientData:
             return nil
         }

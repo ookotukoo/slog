@@ -12,14 +12,14 @@ struct HeatmapView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "heatmap.no_client.title"),
+                    subtitle: String(localized: "heatmap.no_client.subtitle")
                 )
             } else {
                 SkeletonListView()
             }
         }
-        .navigationTitle("Нагрузка по мышцам")
+        .navigationTitle("heatmap.title")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard vm == nil, let apiClient else { return }
@@ -45,14 +45,14 @@ private struct HeatmapContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "figure.arms.open",
-                title: "Нет данных за последние 7 дней",
-                subtitle: "Нагрузка появится после сохранённой тренировки"
+                title: String(localized: "heatmap.empty.title"),
+                subtitle: String(localized: "heatmap.empty.subtitle")
             )
             .refreshable { await vm.refresh() }
         case .loaded(let groups):
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    Text("за последние 7 дней")
+                    Text("heatmap.period")
                         .font(Theme.Font.body)
                         .foregroundStyle(Theme.Palette.secondary)
                     LazyVGrid(

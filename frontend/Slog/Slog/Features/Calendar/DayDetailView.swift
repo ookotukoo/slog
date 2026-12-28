@@ -14,8 +14,8 @@ struct DayDetailView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "calendar.load_failed.title"),
+                    subtitle: String(localized: "calendar.load_failed.subtitle")
                 )
             } else {
                 // Тот же skeleton, что и при загрузке VM, — без мигания спиннер → список.
@@ -54,7 +54,7 @@ private struct DayDetailContentView: View {
                             Image(systemName: "plus")
                                 .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                         }
-                        .accessibilityLabel("Создать тренировку")
+                        .accessibilityLabel("calendar.day.create.accessibility")
                     }
                 }
             }
@@ -83,9 +83,9 @@ private struct DayDetailContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "calendar.badge.plus",
-                title: "Нет тренировок",
+                title: String(localized: "calendar.day.empty.title"),
                 subtitle: vm.title,
-                action: .init(title: "Создать тренировку", handler: createTraining)
+                action: .init(title: String(localized: "calendar.day.empty.create_button"), handler: createTraining)
             )
             .refreshable { await vm.refresh() }
         case .loaded(let trainings):
@@ -98,7 +98,7 @@ private struct DayDetailContentView: View {
                             TrainingCard(training: training)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Открыть подробности тренировки")
+                        .accessibilityHint("calendar.day.training.accessibility_hint")
                     }
                 } header: {
                     Text(vm.title)
@@ -123,7 +123,7 @@ private struct TrainingCard: View {
                 Label(TrainingFormat.duration(seconds: training.time), systemImage: "clock")
                     .font(Theme.Font.caption)
                     .foregroundStyle(Theme.Palette.secondary)
-                    .accessibilityLabel("Длительность: \(TrainingFormat.duration(seconds: training.time))")
+                    .accessibilityLabel(String(localized: "calendar.day.training.duration_accessibility", defaultValue: "\(TrainingFormat.duration(seconds: training.time))"))
                 TrainingMetricsView(training: training)
             }
             Image(systemName: "chevron.right")

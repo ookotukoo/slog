@@ -12,14 +12,14 @@ struct ExercisesView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "exercises.no_client.title"),
+                    subtitle: String(localized: "exercises.no_client.subtitle")
                 )
             } else {
                 SkeletonListView()
             }
         }
-        .navigationTitle("Упражнения")
+        .navigationTitle("exercises.list.title")
         .task {
             guard vm == nil, let apiClient else { return }
             let model = ExercisesVM(
@@ -42,7 +42,7 @@ private struct ExercisesContentView: View {
             .searchable(
                 text: $vm.searchText,
                 placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Поиск упражнений"
+                prompt: "exercises.list.search_prompt"
             )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -52,7 +52,7 @@ private struct ExercisesContentView: View {
                         Image(systemName: "plus")
                             .frame(minWidth: Theme.Size.minTapTarget, minHeight: Theme.Size.minTapTarget)
                     }
-                    .accessibilityLabel("Добавить упражнение")
+                    .accessibilityLabel("exercises.list.a11y.add")
                 }
             }
             .navigationDestination(isPresented: $isCreating) {
@@ -75,9 +75,9 @@ private struct ExercisesContentView: View {
         case .empty:
             EmptyStateView(
                 systemImage: "dumbbell",
-                title: "Нет упражнений",
-                subtitle: "Добавьте своё упражнение",
-                action: .init(title: "Создать упражнение") { isCreating = true }
+                title: String(localized: "exercises.list.empty.title"),
+                subtitle: String(localized: "exercises.list.empty.subtitle"),
+                action: .init(title: String(localized: "exercises.list.empty.create")) { isCreating = true }
             )
             .refreshable { await vm.refresh() }
         case .loaded:
@@ -89,9 +89,9 @@ private struct ExercisesContentView: View {
                 if vm.isNothingFound {
                     EmptyStateView(
                         systemImage: "magnifyingglass",
-                        title: "Ничего не найдено",
-                        subtitle: "Измените запрос или фильтр",
-                        action: .init(title: "Сбросить фильтр") { vm.resetFilters() }
+                        title: String(localized: "exercises.list.not_found.title"),
+                        subtitle: String(localized: "exercises.list.not_found.subtitle"),
+                        action: .init(title: String(localized: "exercises.list.not_found.reset")) { vm.resetFilters() }
                     )
                     .refreshable { await vm.refresh() }
                 } else {
@@ -109,7 +109,7 @@ private struct ExercisesContentView: View {
                 ExerciseCard(exercise: exercise, typeName: vm.typeName(for: exercise.typeOfExerciseId))
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Открыть упражнение")
+            .accessibilityHint("exercises.list.a11y.open")
         }
         .listStyle(.insetGrouped)
         .refreshable { await vm.refresh() }

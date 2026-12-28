@@ -14,14 +14,14 @@ struct ProfileView: View {
             } else if apiClient == nil {
                 EmptyStateView(
                     systemImage: "exclamationmark.triangle",
-                    title: "Не удалось загрузить",
-                    subtitle: "Не удалось инициализировать сетевой слой"
+                    title: String(localized: "common.error.load_failed"),
+                    subtitle: String(localized: "common.error.network_init_failed")
                 )
             } else {
                 LoadingView()
             }
         }
-        .navigationTitle("Профиль")
+        .navigationTitle("profile.title")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard vm == nil, let apiClient else { return }
@@ -69,17 +69,23 @@ private struct ProfileDetails: View {
                 ProfileHeaderView(user: profile, login: login)
             }
             Section {
-                LabeledContent("Вес", value: "\(profile.weight) кг")
-                LabeledContent("Рост", value: "\(profile.height) см")
-                LabeledContent("Дата рождения", value: vm.birthDateText(for: profile))
-                LabeledContent("Пол", value: ProfileFormat.gender(profile.gender))
+                LabeledContent(
+                    "profile.field.weight",
+                    value: String(localized: "profile.value.weight", defaultValue: "\(profile.weight)")
+                )
+                LabeledContent(
+                    "profile.field.height",
+                    value: String(localized: "profile.value.height", defaultValue: "\(profile.height)")
+                )
+                LabeledContent("profile.field.birth_date", value: vm.birthDateText(for: profile))
+                LabeledContent("profile.field.gender", value: ProfileFormat.gender(profile.gender))
             }
             .frame(minHeight: Theme.Size.minTapTarget)
         }
         .listStyle(.insetGrouped)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Редактировать") { vm.startEditing() }
+                Button("profile.action.edit") { vm.startEditing() }
             }
         }
     }
@@ -88,9 +94,9 @@ private struct ProfileDetails: View {
 enum ProfileFormat {
     static func gender(_ gender: Gender) -> String {
         switch gender {
-        case .male: "Мужской"
-        case .female: "Женский"
-        case .unknown: "Не указан"
+        case .male: String(localized: "profile.gender.male")
+        case .female: String(localized: "profile.gender.female")
+        case .unknown: String(localized: "profile.gender.unknown")
         }
     }
 }

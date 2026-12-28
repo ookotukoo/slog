@@ -7,9 +7,9 @@ struct ErrorView: View {
     var body: some View {
         EmptyStateView(
             systemImage: "exclamationmark.triangle",
-            title: "Не удалось загрузить",
+            title: String(localized: "common.error.load_failed"),
             subtitle: error.message,
-            action: .init(title: "Повторить", handler: onRetry)
+            action: .init(title: String(localized: "common.action.retry"), handler: onRetry)
         )
     }
 }

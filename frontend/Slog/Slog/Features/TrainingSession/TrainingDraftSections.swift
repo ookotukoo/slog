@@ -17,29 +17,29 @@ struct TrainingDraftSections: View {
         Section {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
-                wheel(DurationParts.hourRange, value: vm.durationParts.hours, label: "Часы") { hours in
+                wheel(DurationParts.hourRange, value: vm.durationParts.hours, label: "training.wheel.hours") { hours in
                     vm.setDuration(DurationParts(hours: hours, minutes: vm.durationParts.minutes, seconds: vm.durationParts.seconds))
                 }
                 separator
-                wheel(DurationParts.minuteRange, value: vm.durationParts.minutes, label: "Минуты") { minutes in
+                wheel(DurationParts.minuteRange, value: vm.durationParts.minutes, label: "training.wheel.minutes") { minutes in
                     vm.setDuration(DurationParts(hours: vm.durationParts.hours, minutes: minutes, seconds: vm.durationParts.seconds))
                 }
                 separator
-                wheel(DurationParts.secondRange, value: vm.durationParts.seconds, label: "Секунды") { seconds in
+                wheel(DurationParts.secondRange, value: vm.durationParts.seconds, label: "training.wheel.seconds") { seconds in
                     vm.setDuration(DurationParts(hours: vm.durationParts.hours, minutes: vm.durationParts.minutes, seconds: seconds))
                 }
                 Spacer(minLength: 0)
             }
             .frame(height: 216)
             if (vm.isDurationEdited || vm.isEditing) && !vm.isDurationValid {
-                InlineFieldError(message: "Длительность — не меньше 1 минуты")
+                InlineFieldError(message: String(localized: "training.duration.error.min"))
             }
         } header: {
-            Text("Длительность")
+            Text("training.duration.header")
         } footer: {
             if vm.showsShortTrainingWarning {
                 Label(
-                    "Тренировка короче \(AppConfig.shortTrainingThresholdMinutes) минут — проверьте время",
+                    String(localized: "training.duration.short_warning", defaultValue: "\(AppConfig.shortTrainingThresholdMinutes)"),
                     systemImage: "exclamationmark.triangle"
                 )
                 .foregroundStyle(.orange)
@@ -47,7 +47,7 @@ struct TrainingDraftSections: View {
         }
     }
 
-    private func wheel(_ range: ClosedRange<Int>, value: Int, label: String, onChange: @escaping (Int) -> Void) -> some View {
+    private func wheel(_ range: ClosedRange<Int>, value: Int, label: LocalizedStringKey, onChange: @escaping (Int) -> Void) -> some View {
         Picker(label, selection: Binding(get: { value }, set: onChange)) {
             ForEach(Array(range), id: \.self) { number in
                 Text(String(format: "%02d", number))
@@ -69,7 +69,7 @@ struct TrainingDraftSections: View {
 
     private var sRPESection: some View {
         Section {
-            Picker("Тяжесть", selection: $vm.draftSRPE) {
+            Picker("training.srpe.picker", selection: $vm.draftSRPE) {
                 Text("—").tag(Int?.none)
                 ForEach(1...10, id: \.self) { value in
                     Text("\(value)").tag(Int?.some(value))
@@ -77,19 +77,19 @@ struct TrainingDraftSections: View {
             }
             .pickerStyle(.wheel)
             .frame(height: 150)
-            .accessibilityLabel("Тяжесть тренировки от 1 до 10")
+            .accessibilityLabel("training.srpe.accessibility")
         } header: {
-            Text("Тяжесть (sRPE)")
+            Text("training.srpe.header")
         } footer: {
-            Text("Насколько тяжело было? (1 — легко, 10 — тяжело)")
+            Text("training.srpe.footer")
         }
     }
 
     private var commentSection: some View {
-        Section("Комментарий") {
+        Section("training.comment.header") {
             ZStack(alignment: .topLeading) {
                 if vm.draftComment.isEmpty {
-                    Text("Как прошло? (необязательно)")
+                    Text("training.comment.placeholder")
                         .foregroundStyle(Theme.Palette.secondary)
                         // Совпадает с внутренним отступом текста TextEditor, иначе подсказка «прыгает» при вводе.
                         .padding(.top, Theme.Spacing.xs)
@@ -100,7 +100,7 @@ struct TrainingDraftSections: View {
                     .focused(isCommentFocused)
                     .frame(minHeight: 80)
                     .scrollContentBackground(.hidden)
-                    .accessibilityLabel("Комментарий")
+                    .accessibilityLabel("training.comment.accessibility")
             }
         }
     }

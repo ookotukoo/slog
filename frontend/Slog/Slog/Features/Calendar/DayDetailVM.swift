@@ -51,7 +51,7 @@ final class DayDetailVM {
     }
 
     func exerciseName(for id: Int) -> String {
-        exerciseNames[id] ?? "Упражнение №\(id)"
+        exerciseNames[id] ?? String(localized: "calendar.day.exercise_fallback", defaultValue: "\(id)")
     }
 
     /// `true` — тренировка удалена, экран тренировки закрыт.

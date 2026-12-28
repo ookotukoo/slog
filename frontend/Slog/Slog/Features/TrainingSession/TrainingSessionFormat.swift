@@ -17,7 +17,8 @@ nonisolated enum TrainingSessionFormat {
 
     /// «1 250,5 кг» — для сводок.
     static func weight(_ value: Double, locale: Locale = AppLocale.current) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2)).locale(locale)) + " кг"
+        let number = value.formatted(.number.precision(.fractionLength(0...2)).locale(locale))
+        return String(localized: "training.format.weight_kg", defaultValue: "\(number)")
     }
 
     static func parseReps(_ text: String) -> Int? {
