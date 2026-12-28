@@ -781,13 +781,45 @@
 - Новые файлы (InlineFieldError.swift) подхвачены синхронизированными
   группами Xcode, pbxproj не менялся.
 
+## 2026-12-28 — Final-3 (миграция строк)
+
+- 409 ключей в Localizable.xcstrings (ru по умолчанию + en).
+  Формат: feature.screen.element, латиница, нижний регистр.
+  Мигрировано 57 Swift-файлов (6 Core/UI + 51 Features).
+- Литералы в Text/Button/Label/navigationTitle/alert/TextField/
+  accessibilityLabel заменены на ключи; строки-String (заголовки
+  empty state, валидация, вычисляемые) — на String(localized:);
+  с подстановками — String(localized:defaultValue:) с позиционными
+  плейсхолдерами. Плюралы (templates.exercises_count,
+  analytics.charts.empty.subtitle, exercises.form.error.name_too_long)
+  теперь из каталога; ручное склонение в TemplatesFormat убрано.
+- Text(verbatim:) и String(format:) с русским текстом не осталось
+  (кроме %02d для времени — только цифры).
+- Осталось на русском осознанно: комментарии, Logger, AboutView
+  (заглушка Post-MVP), #Preview.
+- Спорные переводы: «Тоннаж» → «Volume» только в en (в ru остался
+  «Тоннаж»), «Пол» в ru остался «Пол» (Sex — только en),
+  training.duration.short_warning не склоняет «минут» (порог 10).
+- AppLocale.current = ru_RU не менялся; pbxproj, JSONCoding.swift,
+  Core/Networking, Core/Storage, App/SlogApp.swift не тронуты.
+- Тесты: 597 (было 588 в Final-2, +9), все зелёные. Тесты не менялись —
+  русские ожидания совпали, потому что ru-значения в каталоге взяты
+  из прежнего кода символ в символ.
+- Localizable.xcstrings подхватился через синхронизированные группы
+  Xcode (ru.lproj/en.lproj в бандле). Человек добавил Russian и English
+  в Project → Info → Localizations (developmentRegion был en).
+- Б.5 («Тренд слабый, нужно больше данных» на всех упражнениях) —
+  глюк бэкенда, не баг миграции; после перезапуска бэкенда всё
+  корректно. Не чинили.
+- Следующая: Final-3.1 — переключение AppLocale.current на Locale.current.
+
 ## Текущая точка (обновлять после каждой задачи)
 
-- **Выполнено и запушено:** Task 0–15, 11.1, 12.0, 12.1, Final-1, Final-2.
-- **Следующая задача:** Final-3 (миграция строк в Localizable.xcstrings),
-  затем Final-3.1 (переключение AppLocale.current → Locale.current
-  после добавления локализаций в Xcode UI человеком), затем Final-4
-  (интерактивная карта тела — обсудить отдельно).
+- **Выполнено и запушено:** Task 0–15, 11.1, 12.0, 12.1, Final-1,
+  Final-2, Final-3.
+- **Следующая задача:** Final-3.1 (переключение AppLocale на
+  Locale.current), затем Final-4 (интерактивная карта тела —
+  обсудить отдельно).
 - **Известный техдолг:**
   - UI-тесты в схеме (90 сек на test) — Task Final.
   - Мультиязычность — Task Final.
