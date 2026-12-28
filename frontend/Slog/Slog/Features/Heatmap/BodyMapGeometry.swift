@@ -13,7 +13,8 @@ struct BodyRegionShape: Sendable {
 
 /// Деталь силуэта; силуэт — объединение деталей, они могут перекрываться.
 enum BodySilhouettePart: Sendable {
-    case polygon([CGPoint])
+    /// Гладкий замкнутый контур через опорные точки.
+    case outline([CGPoint])
     case ellipse(CGRect)
 }
 
@@ -22,6 +23,21 @@ enum BodySilhouettePart: Sendable {
 /// Левая половина задаётся вручную, правая — зеркально относительно x = 50.
 enum BodyMapGeometry {
     static let canvasSize = CGSize(width: 100, height: 210)
+
+    /// Радиус скругления углов региона, ед. холста (≈ 8–9 pt на SE 3 и iPhone 13 Pro).
+    /// На коротких рёбрах отступ ограничен половиной ребра, поэтому узкие регионы не исчезают, а становятся капсулами.
+    static let regionCornerRadius: CGFloat = 5
+
+    static func path(for shape: BodyRegionShape) -> CGPath {
+        roundedPolygon(shape.points, radius: regionCornerRadius)
+    }
+
+    static func path(for part: BodySilhouettePart) -> CGPath {
+        switch part {
+        case .outline(let points): smoothClosedCurve(points)
+        case .ellipse(let rect): CGPath(ellipseIn: rect, transform: nil)
+        }
+    }
 
     static let silhouette: [BodySilhouettePart] = {
         let torso: [CGPoint] = [
@@ -45,13 +61,13 @@ enum BodyMapGeometry {
         let leftHand = CGRect(x: 7, y: 122, width: 9, height: 14)
         return [
             .ellipse(CGRect(x: 40.5, y: 0, width: 19, height: 24)),
-            .polygon([p(45, 20), p(55, 20), p(55, 30), p(45, 30)]),
-            .polygon(torso),
+            .outline([p(45, 20), p(55, 20), p(55, 30), p(45, 30)]),
+            .outline(torso),
             .ellipse(leftHand),
             .ellipse(CGRect(x: canvasSize.width - leftHand.maxX, y: leftHand.minY, width: leftHand.width, height: leftHand.height))
         ]
-            + leftLimbs.map { .polygon($0) }
-            + leftLimbs.map { .polygon(mirrored($0)) }
+            + leftLimbs.map { .outline($0) }
+            + leftLimbs.map { .outline(mirrored($0)) }
     }()
 
     static func regions(for side: BodyFigureSide) -> [BodyRegionShape] {
@@ -112,6 +128,54 @@ enum BodyMapGeometry {
     private static let sideDelt = [p(19, 44), p(21.5, 37.5), p(25.8, 35), p(25.8, 53), p(19, 53)]
     /// Спереди — бицепс, сзади — трицепс: одна и та же зона руки.
     private static let upperArm = [p(18.3, 54.2), p(27.6, 54.2), p(23, 84.3), p(15, 84.3)]
+
+    // MARK: - Построение контуров
+
+    /// В каждой вершине отступаем по обоим рёбрам и соединяем точки квадратичной кривой с вершиной в роли контрольной точки.
+    static func roundedPolygon(_ points: [CGPoint], radius: CGFloat) -> CGPath {
+        let path = CGMutablePath()
+        let count = points.count
+        guard count >= 3 else { return path }
+        for index in points.indices {
+            let vertex = points[index]
+            let start = step(from: vertex, toward: points[(index + count - 1) % count], limit: radius)
+            let end = step(from: vertex, toward: points[(index + 1) % count], limit: radius)
+            if index == 0 { path.move(to: start) } else { path.addLine(to: start) }
+            path.addQuadCurve(to: end, control: vertex)
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    /// Замкнутый сплайн Катмулла — Рома: проходит через все точки без изломов.
+    /// На выпуклом контуре кривая не заходит внутрь многоугольника, поэтому регионы остаются внутри силуэта.
+    static func smoothClosedCurve(_ points: [CGPoint]) -> CGPath {
+        let path = CGMutablePath()
+        let count = points.count
+        guard count >= 3 else { return path }
+        path.move(to: points[0])
+        for index in points.indices {
+            let previous = points[(index + count - 1) % count]
+            let current = points[index]
+            let next = points[(index + 1) % count]
+            let afterNext = points[(index + 2) % count]
+            let control1 = CGPoint(x: current.x + (next.x - previous.x) / 6, y: current.y + (next.y - previous.y) / 6)
+            let control2 = CGPoint(x: next.x - (afterNext.x - current.x) / 6, y: next.y - (afterNext.y - current.y) / 6)
+            path.addCurve(to: next, control1: control1, control2: control2)
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    /// Не дальше середины ребра — иначе скругления соседних углов налезут друг на друга.
+    private static func step(from vertex: CGPoint, toward target: CGPoint, limit: CGFloat) -> CGPoint {
+        let dx = target.x - vertex.x
+        let dy = target.y - vertex.y
+        let length = (dx * dx + dy * dy).squareRoot()
+        guard length > 0 else { return vertex }
+        let distance = min(limit, length / 2)
+        return CGPoint(x: vertex.x + dx / length * distance, y: vertex.y + dy / length * distance)
+    }
 
     private static func symmetric(_ leftHalves: [(BodyRegionId, [CGPoint])]) -> [BodyRegionShape] {
         leftHalves.flatMap { region, points in

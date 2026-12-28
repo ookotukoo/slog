@@ -39,24 +39,15 @@ private struct BodyFigureView: View {
             let transform = CGAffineTransform(scaleX: scale, y: scale)
 
             for part in BodyMapGeometry.silhouette {
-                context.fill(Self.path(part).applying(transform), with: .color(Color(.systemGray5)))
+                context.fill(Path(BodyMapGeometry.path(for: part)).applying(transform), with: .color(Color(.systemGray5)))
             }
             for shape in BodyMapGeometry.regions(for: side) {
                 let tint = summary.level(for: shape.region).tint
                 // Масштабируем сам контур, а не контекст, чтобы толщина обводки не зависела от размера фигуры.
-                let path = Path { $0.addLines(shape.points); $0.closeSubpath() }.applying(transform)
+                let path = Path(BodyMapGeometry.path(for: shape)).applying(transform)
                 context.fill(path, with: .color(tint.opacity(fillOpacity)))
                 context.stroke(path, with: .color(tint), style: StrokeStyle(lineWidth: 1.25, lineJoin: .round))
             }
-        }
-    }
-
-    private static func path(_ part: BodySilhouettePart) -> Path {
-        switch part {
-        case .polygon(let points):
-            Path { $0.addLines(points); $0.closeSubpath() }
-        case .ellipse(let rect):
-            Path(ellipseIn: rect)
         }
     }
 }

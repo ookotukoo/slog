@@ -90,6 +90,13 @@ struct BodyMapSummaryTests {
         #expect(summary.accessibilityValue == String(localized: "heatmap.body_map.a11y.value", defaultValue: "Затронуто групп: \(2) из \(18)"))
         #expect(BodyMapSummary.empty.accessibilityValue.contains("0"))
     }
+
+    @Test func accessibilityStringsAreTranslated() {
+        #expect(TestL10n.ru("heatmap.body_map.a11y.label") == "Схема нагрузки по мышцам за 7 дней")
+        #expect(TestL10n.en("heatmap.body_map.a11y.label") == "Muscle load map for the last 7 days")
+        #expect(TestL10n.ru("heatmap.body_map.a11y.value", "\(5) \(18)") == "Затронуто групп: 5 из 18")
+        #expect(TestL10n.en("heatmap.body_map.a11y.value", "\(5) \(18)") == "Groups engaged: 5 of 18")
+    }
 }
 
 // MARK: - Геометрия
@@ -116,7 +123,7 @@ struct BodyMapGeometryTests {
     func regionsStayInsideSilhouette(side: BodyFigureSide) {
         let silhouette = Self.silhouettePath()
         for (index, shape) in BodyMapGeometry.regions(for: side).enumerated() {
-            let outside = Self.polygon(shape.points).subtracting(silhouette)
+            let outside = BodyMapGeometry.path(for: shape).subtracting(silhouette)
             #expect(Self.area(outside) < 0.01, "регион \(shape.region) #\(index) выходит за силуэт")
         }
     }
@@ -124,16 +131,56 @@ struct BodyMapGeometryTests {
     @Test(arguments: BodyFigureSide.allCases)
     func regionsDoNotTouch(side: BodyFigureSide) {
         let shapes = BodyMapGeometry.regions(for: side)
-        let expanded = shapes.map { shape -> CGPath in
-            let path = Self.polygon(shape.points)
-            return path.union(path.copy(strokingWithWidth: Self.minGap, lineCap: .round, lineJoin: .round, miterLimit: 1))
+        let paths = shapes.map(BodyMapGeometry.path(for:))
+        let expanded = paths.map { path in
+            path.union(path.copy(strokingWithWidth: Self.minGap, lineCap: .round, lineJoin: .round, miterLimit: 1))
         }
         for i in shapes.indices {
             for j in shapes.indices where j > i {
-                let overlap = expanded[i].intersection(Self.polygon(shapes[j].points))
+                let overlap = expanded[i].intersection(paths[j])
                 #expect(Self.area(overlap) < 0.01, "\(shapes[i].region) #\(i) и \(shapes[j].region) #\(j) ближе \(Self.minGap)")
             }
         }
+    }
+
+    /// Скругление меняет только углы: регион не сдвигается и не «съедается».
+    @Test(arguments: BodyFigureSide.allCases)
+    func roundingKeepsRegionPlaceAndSize(side: BodyFigureSide) {
+        for (index, shape) in BodyMapGeometry.regions(for: side).enumerated() {
+            let original = Self.polygon(shape.points).boundingBoxOfPath
+            let rounded = BodyMapGeometry.path(for: shape).boundingBoxOfPath
+            #expect(original.insetBy(dx: -0.01, dy: -0.01).contains(rounded), "\(shape.region) #\(index) вышел за свои границы")
+            #expect(rounded.width >= original.width * 0.7, "\(shape.region) #\(index) слишком сузился")
+            #expect(rounded.height >= original.height * 0.7, "\(shape.region) #\(index) слишком сузился")
+        }
+    }
+
+    @Test func roundedPolygonCutsCornersByRadius() {
+        let square = [CGPoint(x: 0, y: 0), CGPoint(x: 20, y: 0), CGPoint(x: 20, y: 20), CGPoint(x: 0, y: 20)]
+        let path = BodyMapGeometry.roundedPolygon(square, radius: 5)
+
+        #expect(path.boundingBoxOfPath == CGRect(x: 0, y: 0, width: 20, height: 20))
+        #expect(!path.contains(CGPoint(x: 0.5, y: 0.5)))
+        #expect(path.contains(CGPoint(x: 10, y: 0.5)))
+        #expect(path.contains(CGPoint(x: 3, y: 3)))
+    }
+
+    @Test func roundedPolygonLimitsOffsetToHalfEdge() {
+        // Рёбра 4 ед. при радиусе 5: отступ ограничен половиной, фигура не выворачивается.
+        let narrow = [CGPoint(x: 0, y: 0), CGPoint(x: 4, y: 0), CGPoint(x: 4, y: 4), CGPoint(x: 0, y: 4)]
+        let path = BodyMapGeometry.roundedPolygon(narrow, radius: 5)
+
+        #expect(path.boundingBoxOfPath == CGRect(x: 0, y: 0, width: 4, height: 4))
+        #expect(path.contains(CGPoint(x: 2, y: 2)))
+    }
+
+    @Test func silhouetteOutlineHasNoCorners() {
+        let points = [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 0), CGPoint(x: 10, y: 30), CGPoint(x: 0, y: 30)]
+        var elements: [CGPathElementType] = []
+        BodyMapGeometry.smoothClosedCurve(points).applyWithBlock { elements.append($0.pointee.type) }
+
+        #expect(elements.filter { $0 == .addLineToPoint }.isEmpty)
+        #expect(elements.filter { $0 == .addCurveToPoint }.count == points.count)
     }
 
     private static func polygon(_ points: [CGPoint]) -> CGPath {
@@ -145,11 +192,7 @@ struct BodyMapGeometryTests {
 
     private static func silhouettePath() -> CGPath {
         BodyMapGeometry.silhouette.reduce(CGMutablePath() as CGPath) { result, part in
-            let path: CGPath = switch part {
-            case .polygon(let points): polygon(points)
-            case .ellipse(let rect): CGPath(ellipseIn: rect, transform: nil)
-            }
-            return result.union(path)
+            result.union(BodyMapGeometry.path(for: part))
         }
     }
 
