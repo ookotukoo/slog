@@ -4020,6 +4020,72 @@ Changelog: одна строка — что изменено, и результ�
 Changelog: что исправлено по каждому пункту, что уже было ок, какие файлы затронуты, тесты.
 ```
 
+## Final-3 — локализация: миграция строк
+
+**Промпт:**
+```
+Прочитай AGENTS.md, frontend/DECISIONS.md, frontend/API_CONTRACT.md. Не читай backend.
+
+Задача Final-3: миграция inline-русских строк в Localizable.xcstrings. Разрешено менять:
+- frontend/Slog/Slog/Features/ (все строки)
+- frontend/Slog/Slog/Core/UI/ (строки)
+- frontend/Slog/Slog/Resources/Localizable.xcstrings (создать)
+- frontend/Slog/SlogTests/ (только если тесты проверяют конкретные строки)
+Не трогать Core/Models/JSONCoding.swift, pbxproj, backend, AppLocale.swift (оставить ru_RU), Core/Networking, Core/Storage, App/SlogApp.swift.
+
+1. Найди все inline-русские строки, которые видит пользователь, в Features/ и Core/UI/ (кроме комментариев в коде). Замени на ключи вида "feature.screen.element" (например, "auth.login.button", "calendar.empty.title", "training.save.title"). Ключи — латиница, точка, нижний регистр, без пробелов. Не используй русский текст как ключ.
+
+2. Для SwiftUI Text: если строка — литерал без интерполяции, Text("...") уже работает как LocalizedStringKey — просто замени литерал на ключ. Если строка интерполирована (Text("Привет, \(name)")), используй String(localized:) с ключом и форматом, либо Text с ключом и аргументами. Для строк, формируемых в коде (не в Text), используй String(localized: "key") или NSLocalizedString. Проверь, что нигде не осталось Text(verbatim:) с русским текстом и String(format:) без локализации.
+
+3. Создай frontend/Slog/Slog/Resources/Localizable.xcstrings в формате Xcode String Catalog (JSON):
+- "sourceLanguage": "ru"
+- "strings": { "key": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "русский текст" } }, "en": { "stringUnit": { "state": "translated", "value": "english text" } } } } }
+Язык по умолчанию — ru. Для en дай качественные переводы. Если строка сложная и перевод неочевиден — оставь перевод с пометкой в комментарии, но не пустой. Для строк с плейсхолдерами (например, "Упражнение %d") сохрани плейсхолдеры в обоих языках.
+
+4. Оставь AppLocale.current = ru_RU. Не переключай на Locale.current. Это сделает человек после добавления локализаций в Xcode UI. Не меняй AppLocale.swift.
+
+5. Не добавляй Localizable.xcstrings в pbxproj. Человек добавит файл в проект через Xcode UI (File → Add Files to Slog), если синхронизированные группы Xcode его не подхватят автоматически. Ты только создаёшь файл в Resources/. Проверь, что папка Resources/ существует; если нет — создай.
+
+6. Проверь, что все строки, которые видит пользователь, используют ключи. Если где-то строка формируется динамически (например, "Упражнение \(id)") — используй String(localized:) с форматом. Не переводи комментарии в коде. Не меняй логику, навигацию, поведение.
+
+7. Тесты: если тесты проверяют конкретные русские строки — поправь на ключи или на локализованные значения через AppLocale (но AppLocale остаётся ru_RU, так что русские значения должны остаться русскими). Если тесты не проверяют строки — не трогай. После миграции сборка и тесты exit 0. Если строк слишком много и ты не успеваешь — остановись, зафиксируй прогресс в changelog, сообщи, что осталось. Но старайся завершить.
+
+Чего не делать:
+- Не менять AppLocale.current.
+- Не менять JSONCoding.swift.
+- Не трогать pbxproj.
+- Не добавлять зависимости.
+- Не переводить комментарии в коде.
+- Не менять логику.
+- Не трогать AboutView (заглушка Post-MVP).
+
+Проверка: cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog -destination 'platform=iOS Simulator,name=iPhone 17' -quiet build exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog по §8 AGENTS.md: сколько строк мигрировано, список ключей (или сводка по фичам), какие файлы затронуты, что нужно человеку (добавить файл в проект, если не подхватился; добавить локализации Russian и English в Target → Info → Localizations), что осталось, если не всё. Отдельной строкой: подтверждение, что AppLocale.current не менялся и pbxproj не тронут.
+```
+
+## Final-3.1 — plain text, самодостаточный
+
+**Промпт:**
+```
+Прочитай AGENTS.md, frontend/DECISIONS.md. Не читай backend.
+
+Мини-задача Final-3.1: переключение AppLocale на Locale.current. Разрешено менять только:
+- frontend/Slog/Slog/Core/Config/AppLocale.swift
+- frontend/Slog/SlogTests/ (если тесты проверяют локаль или строки через AppLocale)
+
+Человек уже добавил Localizable.xcstrings в проект (синхронизированные группы Xcode подхватили его автоматически) и добавил локализации Russian и English в Project → Info → Localizations. developmentRegion был en, теперь есть ru и en.
+
+Что сделать:
+1. В AppLocale.swift замени AppLocale.current = Locale(identifier: "ru_RU") на AppLocale.current = Locale.current. Если AppCalendar использует AppLocale.current — он подхватит автоматически. Комментарий про «временно ru_RU до Task Final» обнови: теперь Locale.current, мультиязычность работает.
+2. Проверь, что сборка exit 0 и тесты exit 0. Если тесты проверяют русские строки через AppLocale и падают на симуляторе с системной локалью en — поправь тесты так, чтобы они не зависели от системной локали: либо проверяй ключи, либо используй явную локаль в тесте (Locale(identifier: "ru_RU")), либо проверяй локализованное значение через String(localized:locale:). Не меняй продакшен-код ради тестов.
+3. Никаких других изменений. Не трогай Localizable.xcstrings (если Xcode при сборке добавил ключ вроде e1RM, % — не убирай, это безобидно). Не трогай pbxproj. Не трогай JSONCoding.swift. Не трогай App/SlogApp.swift. Не трогай Core/Networking, Core/Storage, Core/Models.
+
+Проверка: cd frontend/Slog && xcodebuild -project Slog.xcodeproj -scheme Slog -destination 'platform=iOS Simulator,name=iPhone 17' -quiet build exit 0, затем xcodebuild test exit 0. Никаких новых warnings.
+
+Changelog: одна строка — что изменено, результат тестов, и отдельно: если тесты пришлось править — какие и почему. Подтверди, что AppLocale.current теперь Locale.current и что Localizable.xcstrings / pbxproj не тронуты.
+```
+
 ---
 
 ## [Post-MVP] Интерактивная карта тела
